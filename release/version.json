@@ -1,10 +1,10 @@
 {
-  "version": "4.3",
+  "version": "4.4",
   "file": "classifier.py",
-  "sha256": "e121ec7627804b0b54d94585d00abf2b574844fc7149b6243279fe39a8457b38",
-  "size": 115236,
+  "sha256": "a3ea8cee8640ee4aeda45753149b7c6a7238aec2d98a7ab64d05a4903b540939",
+  "size": 132180,
   "min_launcher": 1,
-  "source": "photo_video_classifier_v4_3_feedback.py",
-  "released_at": "2026-12-21 18:14",
-  "notes": "개선 요청 창 추가: 첫 화면 아래 '개선 요청'으로 고쳤으면 하는 점을 보낼 수 있어요"
+  "source": "photo_video_classifier_v4_4_polish.py",
+  "released_at": "2026-12-21 19:16",
+  "notes": "화면 다듬기: 버튼·원·아이콘을 부드럽게, 화면 배치 통일, 블랙 화면 제목 표시줄도 어둡게"
 }
