@@ -16,8 +16,8 @@ import unittest
 from PIL import Image, ImageFilter
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-# 검사 대상: 환경변수 CLF_PATH, 없으면 최신 v4.2 파일 (엔진의 예전 방식 serial/auto도 계속 검사)
-V37_PATH = os.environ.get("CLF_PATH") or os.path.join(os.path.dirname(HERE), "photo_video_classifier_v4_2_auto_update.py")
+# 검사 대상: 환경변수 CLF_PATH, 없으면 최신 v4.3 파일 (엔진의 예전 방식 serial/auto도 계속 검사)
+V37_PATH = os.environ.get("CLF_PATH") or os.path.join(os.path.dirname(HERE), "photo_video_classifier_v4_3_feedback.py")
 V36_PATH = os.environ.get("V36_PATH", "")
 
 

@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.2 Auto Update (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v4.3 Feedback (현장 사진 분류기)
+
+v4.3 변경 사항
+37) 개선 요청 창: 첫 화면 아래 '개선 요청' → 내용(+이름 선택) 적고 [보내기] → 대표 구글 시트에 한 줄 추가
+   - 인터넷이 없거나 보내기에 실패하면 PC에 보관했다가 다음에 프로그램을 켤 때 자동으로 다시 보냄
+   - 보내는 것: 요청 글, 이름(선택), 프로그램 버전, 보낸 시각, 무작위 PC 번호(같은 PC 구분용). 사진·파일·경로는 보내지 않음
+   - 관리자 PC(feedback_profile.json에 "admin": true)에만 '요청 모아보기' 버튼이 보임 → 구글 시트 열기
 
 v4.2 변경 사항
 36) 여러 사람용 설치 프로그램(자동 업데이트 런처)에서 실행될 수 있게 함
@@ -143,9 +149,9 @@ except Exception:
     PIL_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.2"
-APP_FOOTER_VERSION = "Version 4.2"
-MANIFEST_VERSION = "standalone_v4.2_auto_update"
+APP_VERSION = "v4.3"
+APP_FOOTER_VERSION = "Version 4.3"
+MANIFEST_VERSION = "standalone_v4.3_feedback"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -1525,6 +1531,116 @@ def undoable_history() -> List[Dict[str, object]]:
     return [e for e in reversed(load_history()) if not e.get("restored") and os.path.isfile(str(e.get("manifest")))]
 
 
+# ---------------------------------------------------------------- 개선 요청
+FEEDBACK_URL = "https://script.google.com/macros/s/AKfycbyJFD2uYtQNssKmDwtiOu2qSMWWhjPD_gs1kl3UXFe-SI8ni9DmeeJ5x5cGyJxJHu20Vg/exec"  # 구글 Apps Script 웹 앱 주소(설치 후 채움). 환경변수 PVC_FEEDBACK_URL이 있으면 그것을 씀
+ADMIN_SHEET_URL = "https://docs.google.com/spreadsheets/d/1X9Qkp3zdfi2F-HxQ7qM--YPf8qmeXNGqlyuOv9o2ce4/edit?gid=300756976#gid=300756976"  # 개선 요청 구글 시트 주소(관리자 PC에서만 버튼으로 보임)
+FEEDBACK_PROFILE_FILE = "feedback_profile.json"
+FEEDBACK_OUTBOX_FILE = "feedback_outbox.json"
+FEEDBACK_MAX = 2000
+
+
+def feedback_url() -> str:
+    return os.environ.get("PVC_FEEDBACK_URL", "").strip() or FEEDBACK_URL
+
+
+def _read_json_file(path: str, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+
+def feedback_profile() -> Dict[str, object]:
+    """이 PC의 무작위 번호·이름·관리자 여부. 처음이면 번호를 만들어 저장."""
+    path = os.path.join(app_base_dir(), FEEDBACK_PROFILE_FILE)
+    profile = _read_json_file(path, {})
+    if not profile.get("client_id"):
+        import uuid
+        profile["client_id"] = uuid.uuid4().hex[:12]
+        try:
+            atomic_write_json(path, profile)
+        except Exception:
+            pass
+    return profile
+
+
+def save_feedback_profile(**changes) -> None:
+    profile = feedback_profile()
+    profile.update(changes)
+    try:
+        atomic_write_json(os.path.join(app_base_dir(), FEEDBACK_PROFILE_FILE), profile)
+    except Exception:
+        pass
+
+
+def is_admin() -> bool:
+    return feedback_profile().get("admin") is True
+
+
+def _outbox_path() -> str:
+    return os.path.join(app_base_dir(), FEEDBACK_OUTBOX_FILE)
+
+
+def load_outbox() -> List[Dict[str, object]]:
+    return [x for x in _read_json_file(_outbox_path(), []) if isinstance(x, dict)]
+
+
+def _post_feedback(item: Dict[str, object], timeout: float = 15) -> bool:
+    url = feedback_url()
+    if not url:
+        return False
+    import urllib.request
+    body = json.dumps(item, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(url, data=body, headers={"Content-Type": "text/plain; charset=utf-8",
+                                                               "User-Agent": "FieldPhotoClassifier"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            answer = json.loads(response.read().decode("utf-8", "replace") or "{}")
+        return bool(answer.get("ok"))
+    except Exception:
+        return False
+
+
+def make_feedback(text: str, name: str = "") -> Dict[str, object]:
+    return {"app": "FieldPhotoClassifier", "text": str(text).strip()[:FEEDBACK_MAX], "name": str(name).strip()[:40],
+            "version": APP_VERSION, "client_id": str(feedback_profile().get("client_id", "")),
+            "sent_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+
+
+_OUTBOX_LOCK = threading.Lock()
+
+
+def send_feedback(item: Dict[str, object]) -> bool:
+    """바로 보내 보고, 실패하면 보관함에 넣음. 보냈으면 True."""
+    if _post_feedback(item):
+        return True
+    with _OUTBOX_LOCK:
+        box = load_outbox()
+        box.append(item)
+        atomic_write_json(_outbox_path(), box[-200:])
+    return False
+
+
+def flush_outbox() -> int:
+    """보관함에 남은 요청을 다시 보냄. 보낸 개수를 돌려줌."""
+    with _OUTBOX_LOCK:
+        box = load_outbox()
+        if not box or not feedback_url():
+            return 0
+        left = [item for item in box if not _post_feedback(item)]
+        if len(left) != len(box):
+            if left:
+                atomic_write_json(_outbox_path(), left)
+            else:
+                try:
+                    os.remove(_outbox_path())
+                except OSError:
+                    pass
+        return len(box) - len(left)
+
+
 class BigButton(tk.Canvas):
     """둥근 큰 버튼(검정/흰색). 마우스를 올리면 살짝 밝아짐."""
 
@@ -1730,6 +1846,7 @@ class PhotoVideoClassifierApp:
         self._settings_snapshot: Dict[str, object] = {}
         self.spinner: Optional[Spinner] = None
         self.theme_var.trace_add("write", self._preview_theme)
+        threading.Thread(target=flush_outbox, daemon=True).start()  # 지난번에 못 보낸 개선 요청 다시 보내기
         if DND_AVAILABLE:
             try:
                 self.root.drop_target_register(DND_FILES)
@@ -1789,8 +1906,8 @@ class PhotoVideoClassifierApp:
         self.root.configure(bg=T["bg"])
         top = tk.Frame(self.root, bg=T["bg"], height=44)
         top.pack(fill="x", padx=14, pady=(6, 0))
-        if self.view in ("settings", "history"):
-            self._label(top, "설정" if self.view == "settings" else "되돌리기", 12, True).pack(side="left")
+        if self.view in ("settings", "history", "feedback"):
+            self._label(top, {"settings": "설정", "history": "되돌리기", "feedback": "개선 요청"}[self.view], 12, True).pack(side="left")
             close = self._label(top, "✕", 12, color=T["muted"], cursor="hand2")
             close.pack(side="right", padx=4)
             if self.view == "settings":
@@ -1813,10 +1930,73 @@ class PhotoVideoClassifierApp:
     def _view_empty(self, body):
         foot = tk.Frame(body, bg=self.T["bg"])
         foot.pack(side="bottom", fill="x", pady=(12, 0))
-        self.undo_link = self._link(foot, "되돌리기", self.open_history)
+        links = tk.Frame(foot, bg=self.T["bg"])
+        links.pack()
+        self.undo_link = self._link(links, "되돌리기", self.open_history)
         self.undo_link.configure(font=(UI_FONT, 9))
-        self.undo_link.pack()
+        self.undo_link.pack(side="left", padx=10)
+        self.feedback_link = self._link(links, "개선 요청", self.open_feedback)
+        self.feedback_link.configure(font=(UI_FONT, 9))
+        self.feedback_link.pack(side="left", padx=10)
+        if is_admin() and ADMIN_SHEET_URL:
+            self.admin_link = self._link(links, "요청 모아보기", self.open_admin_sheet)
+            self.admin_link.configure(font=(UI_FONT, 9))
+            self.admin_link.pack(side="left", padx=10)
         DropArea(body, self.T, self.choose_folder).pack(fill="both", expand=True)
+
+    def open_feedback(self) -> None:
+        if self._running:
+            return
+        self.show("feedback")
+
+    def open_admin_sheet(self) -> None:
+        import webbrowser
+        webbrowser.open(ADMIN_SHEET_URL)
+
+    def _view_feedback(self, body):
+        T = self.T
+        self._label(body, "고쳤으면 하는 점이나 있었으면 하는 기능을\n편하게 적어 주세요.", 10, justify="left").pack(anchor="w", pady=(6, 10))
+        box = tk.Frame(body, bg=T["soft"])
+        box.pack(fill="both", expand=True)
+        self.feedback_text = tk.Text(box, height=8, wrap="word", font=(UI_FONT, 10), bg=T["soft"], fg=T["fg"],
+                                     insertbackground=T["fg"], relief="flat", highlightthickness=0, padx=12, pady=10)
+        self.feedback_text.pack(fill="both", expand=True)
+        self.feedback_text.focus_set()
+        row = tk.Frame(body, bg=T["bg"])
+        row.pack(fill="x", pady=(10, 0))
+        self._label(row, "이름(선택)", 9, color=T["muted"]).pack(side="left")
+        self.feedback_name_var = tk.StringVar(value=str(feedback_profile().get("name", "")))
+        tk.Entry(row, textvariable=self.feedback_name_var, width=14, font=(UI_FONT, 10), bg=T["soft"], fg=T["fg"],
+                 insertbackground=T["fg"], relief="flat", highlightthickness=0).pack(side="right", ipady=5)
+        self._label(body, "고객 주소·전화번호 같은 개인정보는 적지 말아 주세요.", 8, color=T["muted"]).pack(anchor="w", pady=(8, 0))
+        BigButton(body, "보내기", self.submit_feedback, T, height=48, size=12).pack(fill="x", pady=(12, 0))
+
+    def submit_feedback(self) -> None:
+        text = self.feedback_text.get("1.0", "end").strip()
+        if not text:
+            messagebox.showinfo("개선 요청", "내용을 적어 주세요.")
+            return
+        name = self.feedback_name_var.get().strip()
+        save_feedback_profile(name=name)
+        item = make_feedback(text, name)
+        self._feedback_sending = True
+        self.show("working")
+        self._feedback_sending = False
+        self._feedback_q: "queue.Queue" = queue.Queue()
+        threading.Thread(target=lambda: self._feedback_q.put(send_feedback(item)), daemon=True).start()
+        self._started_at = time.monotonic()
+        self.root.after(100, self._poll_feedback)
+
+    def _poll_feedback(self) -> None:
+        try:
+            sent = self._feedback_q.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self._poll_feedback)
+            return
+        self.done_info = {"ok": True, "title": "보냈어요" if sent else "보관해 두었어요",
+                          "message": "고맙습니다. 검토 후 반영할게요" if sent else "인터넷이 연결되면 다음에 켤 때 자동으로 보낼게요",
+                          "button": "처음으로", "button_command": self.clear_folders, "links": []}
+        self.show("done")
 
     def open_history(self) -> None:
         if self._running:
@@ -1905,7 +2085,7 @@ class PhotoVideoClassifierApp:
         self.spinner = Spinner(box, self.T)
         self.spinner.pack()
         self.spinner.start()
-        self._label(box, "정리하는 중", 15, True).pack(pady=(22, 6))
+        self._label(box, "보내는 중" if getattr(self, "_feedback_sending", False) else "정리하는 중", 15, True).pack(pady=(22, 6))
         first = os.path.basename(self.selected_folders[0]) if self.selected_folders else ""
         self._label(box, first, 10, color=self.T["muted"], wraplength=300).pack()
 

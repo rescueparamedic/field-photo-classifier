@@ -1,10 +1,10 @@
 {
-  "version": "4.2",
+  "version": "4.3",
   "file": "classifier.py",
-  "sha256": "05989bc37e9b49c55ede69f3f884bd449260539eb0d4b4bcd456efa2acfabfe9",
-  "size": 109126,
+  "sha256": "e121ec7627804b0b54d94585d00abf2b574844fc7149b6243279fe39a8457b38",
+  "size": 115236,
   "min_launcher": 1,
-  "source": "photo_video_classifier_v4_2_auto_update.py",
-  "released_at": "2026-12-21 17:13",
-  "notes": "여러 사람용 자동 업데이트 지원, 설정 화면에 버전 표시"
+  "source": "photo_video_classifier_v4_3_feedback.py",
+  "released_at": "2026-12-21 18:14",
+  "notes": "개선 요청 창 추가: 첫 화면 아래 '개선 요청'으로 고쳤으면 하는 점을 보낼 수 있어요"
 }

@@ -1,6 +1,9 @@
 # 개인 설정·작업 기록(사용자마다 다름, 공개 금지)
 photo_video_classifier_settings.json
 undo_history.json
+feedback_profile.json
+feedback_outbox.json
+update_log.txt
 실행버전_고정.txt
 실행오류_기록.txt
 # 고객 사진·영상은 절대 올리지 않음
