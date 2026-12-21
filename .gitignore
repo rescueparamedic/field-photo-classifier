@@ -1,0 +1,21 @@
+# 개인 설정·작업 기록(사용자마다 다름, 공개 금지)
+photo_video_classifier_settings.json
+undo_history.json
+실행버전_고정.txt
+실행오류_기록.txt
+# 고객 사진·영상은 절대 올리지 않음
+*.jpg
+*.jpeg
+*.png
+!assets/*.png
+*.heic
+*.mp4
+*.mov
+classification_*.json
+classification_*.jsonl
+# 디자인 시안(현장 이름 포함), 빌드 결과(설치 파일은 Releases에 따로 올림)
+design_samples/
+dist/
+build/
+__pycache__/
+*.spec

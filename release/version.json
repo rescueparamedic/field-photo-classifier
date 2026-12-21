@@ -1,0 +1,10 @@
+{
+  "version": "4.2",
+  "file": "classifier.py",
+  "sha256": "05989bc37e9b49c55ede69f3f884bd449260539eb0d4b4bcd456efa2acfabfe9",
+  "size": 109126,
+  "min_launcher": 1,
+  "source": "photo_video_classifier_v4_2_auto_update.py",
+  "released_at": "2026-12-21 17:13",
+  "notes": "여러 사람용 자동 업데이트 지원, 설정 화면에 버전 표시"
+}
