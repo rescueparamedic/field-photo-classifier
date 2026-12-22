@@ -1,6 +1,20 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.7 Singles (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v4.9 Greeting (현장 사진 분류기)
+
+v4.9 변경 사항
+43) 시작 인사말
+   - 프로그램을 켜면 시간대·요일·날씨에 맞는 인사말 창을 보여 줌. 문구는 무작위이고 최근에 본 것은 피함. [닫기]·Enter·Esc로 닫음
+   - 날씨는 기상청 공개 예보(가입·비용 없음). 지역 번호만 보내며, 1.3초 안에 못 받으면 날씨 없이 인사
+   - 날씨 지역은 처음에 서울이고, 인사말 창의 날씨 글자를 눌러 바꿈(greeting.json에 저장)
+   - 인사말에 문제가 생겨도 프로그램은 평소대로 켜지고, 창을 닫지 않아도 사진을 나눌 수 있음
+
+v4.8 변경 사항
+42) 아이폰 사진
+   - HEIC/HEIF 그림을 직접 읽어 JPG와 똑같이 앵글을 비교하고 흔들린 컷을 뺌(읽기 전용 부품 pi-heif, 새 설치 파일에 들어 있음)
+   - 예전 설치 파일에는 부품이 없으므로 시간 간격으로만 묶고, 끝 화면에서 새 설치 파일을 안내함
+   - 라이브 포토에 딸린 짧은 영상(사진과 이름이 같은 5초 이하 .MOV)은 현장 영상으로 세지 않고 예비 폴더에 넣음
+   - 영상 작업 전/후 구분에 사진 속 촬영 시각을 사용(아이폰 파일 이름에는 시각이 없음)
 
 v4.7 변경 사항
 41) 한 장씩 찍은 사진도 앵글별로 나누기 (연사 분류는 그대로)
@@ -147,7 +161,9 @@ from __future__ import annotations
 import base64
 import hashlib
 import json
+import math
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -182,10 +198,17 @@ except Exception:
     Image = ImageFilter = ImageStat = None  # type: ignore
     PIL_AVAILABLE = False
 
+try:
+    import pi_heif  # type: ignore
+    pi_heif.register_heif_opener()
+    HEIF_AVAILABLE = PIL_AVAILABLE
+except Exception:
+    HEIF_AVAILABLE = False
+
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.7"
+APP_VERSION = "v4.9"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v4.7_singles"
+MANIFEST_VERSION = "standalone_v4.9_greeting"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -210,7 +233,9 @@ SIGNATURE_SHIFT = 4
 BURST_NAME_RE = re.compile(r"^(?P<date>\d{8})_(?P<time>\d{6})_(?P<frame>\d{3})$")
 WINDOW_TITLE = f"{APP_NAME} {APP_VERSION}"
 
-PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+HEIF_EXTS = {".heic", ".heif"}
+LIVE_CLIP_MAX_SECONDS = 5.0      # 라이브 포토 영상은 약 3초
+PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".heif", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v", ".3gp", ".webm"}
 
 DEFAULT_PHOTO_PREFIX = "사진_"
@@ -261,6 +286,8 @@ class ClassificationResult:
     video_after_count: int = 0
     video_unknown_count: int = 0
     video_reserve_count: int = 0
+    live_clip_count: int = 0          # 라이브 포토에 딸린 영상(예비 폴더)
+    heif_unread_count: int = 0        # 부품이 없어 그림을 못 읽은 아이폰 사진
     video_split_reason: str = ""
 
     def as_dict(self) -> Dict[str, object]:
@@ -594,8 +621,8 @@ def parse_burst_name(filename: str) -> Optional[Tuple[str, int]]:
     return f"{match.group('date')}_{match.group('time')}", int(match.group("frame"))
 
 
-def measure_sharpness(path: str) -> Optional[float]:
-    """축소 디코딩한 흑백 이미지의 경계 성분 분산(클수록 선명). 읽을 수 없으면 None."""
+def load_gray(path: str):
+    """비교용으로 작게 읽은 흑백 그림(긴 변 800 이하). 읽을 수 없으면 None."""
     if not PIL_AVAILABLE:
         return None
     try:
@@ -607,9 +634,22 @@ def measure_sharpness(path: str) -> Optional[float]:
             gray = im.convert("L")
         if max(gray.size) > 800:
             gray.thumbnail((800, 800))
+        return gray
+    except Exception:
+        return None
+
+
+def gray_sharpness(gray) -> Optional[float]:
+    try:
         return float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).var[0])  # type: ignore[union-attr]
     except Exception:
         return None
+
+
+def measure_sharpness(path: str) -> Optional[float]:
+    """축소 디코딩한 흑백 이미지의 경계 성분 분산(클수록 선명). 읽을 수 없으면 None."""
+    gray = load_gray(path)
+    return None if gray is None else gray_sharpness(gray)
 
 
 @dataclass
@@ -738,8 +778,8 @@ def time_from_name(filename: str) -> Optional[datetime]:
         return None
 
 
-def mp4_creation_time(path: str) -> Optional[datetime]:
-    """mp4/mov 안의 mvhd 생성 시각(UTC)을 PC 현지 시각으로 읽습니다. 영상 본문은 읽지 않고 상자 머리만 건너뜁니다."""
+def _mvhd_times(path: str) -> Optional[Tuple[int, float]]:
+    """mp4/mov의 mvhd에서 (1904년부터 초, 길이 초). 영상 본문은 읽지 않고 상자 머리만 건너뜁니다."""
     try:
         with open(path, "rb") as fh:
             total = os.fstat(fh.fileno()).st_size
@@ -771,16 +811,38 @@ def mp4_creation_time(path: str) -> Optional[datetime]:
                 return None
             fh.seek(mvhd[0])
             version = fh.read(4)[0]
-            raw = fh.read(8 if version == 1 else 4)
-            seconds = struct.unpack(">Q" if version == 1 else ">I", raw)[0]
-        if seconds <= 0:
-            return None
-        utc = datetime(1904, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=seconds)
-        if utc.year < 2000:
-            return None
-        return utc.astimezone().replace(tzinfo=None)
+            raw = fh.read(28 if version == 1 else 16)
+        created = struct.unpack_from(">Q" if version == 1 else ">I", raw)[0]
+        duration = -1.0
+        try:
+            scale, length = struct.unpack_from(">IQ", raw, 16) if version == 1 else struct.unpack_from(">II", raw, 8)
+            duration = length / scale if scale else -1.0
+        except struct.error:
+            pass
+        return int(created), duration
     except Exception:
         return None
+
+
+def mp4_creation_time(path: str) -> Optional[datetime]:
+    """mp4/mov 안의 mvhd 생성 시각(UTC)을 PC 현지 시각으로 읽습니다."""
+    found = _mvhd_times(path)
+    if not found or found[0] <= 0:
+        return None
+    try:
+        utc = datetime(1904, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=found[0])
+        return utc.astimezone().replace(tzinfo=None) if utc.year >= 2000 else None
+    except Exception:
+        return None
+
+
+def is_live_photo_clip(path: str, photo_stems: Iterable[str]) -> bool:
+    """라이브 포토에 딸린 영상인지: 같은 이름의 사진이 있고 길이가 5초 이하인 .MOV. 길이를 모르면 현장 영상으로 봄."""
+    stem, ext = os.path.splitext(os.path.basename(path))
+    if ext.lower() != ".mov" or stem.lower() not in photo_stems:
+        return False
+    found = _mvhd_times(path)
+    return bool(found) and 0 <= found[1] <= LIVE_CLIP_MAX_SECONDS  # type: ignore[index]
 
 
 def media_time(path: str) -> Tuple[Optional[datetime], str]:
@@ -845,21 +907,18 @@ def analysis_matches(analysis: Optional["AutoSetAnalysis"], source_folder: str, 
     return known == set(photo_names)
 
 
-def photo_signature(path: str) -> Optional[List[int]]:
-    """앵글 비교용 작은 흑백 그림(24x24). 읽을 수 없으면 None."""
-    if not PIL_AVAILABLE:
-        return None
+def gray_signature(gray) -> Optional[List[int]]:
+    """앵글 비교용 작은 흑백 그림(24x24)."""
     try:
-        with Image.open(path) as im:  # type: ignore[union-attr]
-            try:
-                im.draft("L", (400, 400))
-            except Exception:
-                pass
-            small = im.convert("L").resize((48, 48), Image.BOX)  # type: ignore[union-attr]
-        small = small.filter(ImageFilter.GaussianBlur(1.5))  # type: ignore[union-attr]
+        small = gray.resize((48, 48), Image.BOX).filter(ImageFilter.GaussianBlur(1.5))  # type: ignore[union-attr]
         return list(small.resize((SIGNATURE_SIZE, SIGNATURE_SIZE), Image.BOX).tobytes())  # type: ignore[union-attr]
     except Exception:
         return None
+
+
+def photo_signature(path: str) -> Optional[List[int]]:
+    gray = load_gray(path)
+    return None if gray is None else gray_signature(gray)
 
 
 def signature_similarity(a: List[int], b: List[int], shift: int = SIGNATURE_SHIFT) -> float:
@@ -893,7 +952,7 @@ def single_shot_time(path: str) -> Optional[datetime]:
         return found
     try:
         with open(path, "rb") as fh:
-            times = EXIF_TIME_RE.findall(fh.read(4_000_000 if path.lower().endswith(".heic") else 131_072))
+            times = EXIF_TIME_RE.findall(fh.read(4_000_000 if os.path.splitext(path)[1].lower() in HEIF_EXTS else 131_072))
         return datetime.strptime(min(times).decode("ascii"), "%Y:%m:%d %H:%M:%S") if times else None
     except Exception:
         return None
@@ -908,9 +967,9 @@ def group_single_photos(photos: List[Tuple[str, str]]) -> Tuple[List[List[Dict[s
     결과: (앵글 묶음들, 그림도 시각도 몰라서 묶지 못한 사진)."""
     def read(item: Tuple[str, str]) -> Dict[str, object]:
         filename, path = item
-        sig = photo_signature(path)
-        return {"filename": filename, "path": path, "sig": sig, "time": single_shot_time(path),
-                "sharpness": measure_sharpness(path) if sig is not None else None}
+        gray = load_gray(path)  # 아이폰 사진은 여는 데 오래 걸려서 한 번만 읽음
+        return {"filename": filename, "path": path, "time": single_shot_time(path),
+                "sig": None if gray is None else gray_signature(gray), "sharpness": None if gray is None else gray_sharpness(gray)}
 
     with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2))) as pool:
         shots = list(pool.map(read, photos))
@@ -1180,12 +1239,19 @@ def classify_photo_video_files_engine(
     auto_summary: Dict[str, object] = {}
     reserve_folder_name = safe_folder_name(getattr(options, "reserve_folder_name", DEFAULT_RESERVE_FOLDER_NAME), DEFAULT_RESERVE_FOLDER_NAME)
     smart = distribution_mode == DISTRIBUTION_SMART
+    live_files: List[Tuple[str, str, str]] = []
     if smart:
         # 계획을 먼저 완성한 뒤에만 파일을 옮깁니다. 계획 단계에서 실패하면 파일은 그대로입니다.
         if not analysis_matches(auto_analysis, source_folder, [f for f, _p, _e in photo_files]):
             auto_analysis = analyze_auto_sets(source_folder, [(f, p) for f, p, _ in photo_files])
         auto_plan = build_smart_plan(auto_analysis, folder_count)
         result.distribution_mode = DISTRIBUTION_SMART
+        stems = {os.path.splitext(f)[0].lower() for f, _p, _e in photo_files}
+        live_files = [v for v in video_files if is_live_photo_clip(v[1], stems)]
+        live_names = {f for f, _p, _e in live_files}
+        video_files = [v for v in video_files if v[0] not in live_names]
+        if not HEIF_AVAILABLE:
+            result.heif_unread_count = sum(1 for _f, _p, e in photo_files if e in HEIF_EXTS)
         result.set_count = folder_count
         result.recommended_set_count = int(auto_analysis.recommended_set_count)
         result.burst_count = len(auto_analysis.bursts)
@@ -1239,7 +1305,7 @@ def classify_photo_video_files_engine(
         photo_total = len(auto_plan["entries"])  # type: ignore[arg-type]
     else:
         photo_total = sum(1 for f, _p, _e in photo_files if extract_serial_number(f) is not None)
-    progress_state["total"] = photo_total + len(video_files)
+    progress_state["total"] = photo_total + len(video_files) + len(live_files)
 
     if auto_plan is not None:
         for entry in auto_plan["entries"]:  # type: ignore[index]
@@ -1293,7 +1359,7 @@ def classify_photo_video_files_engine(
     # 사진_02, 사진_03 순서로 넘어갑니다.
     video_plan: Dict[str, Tuple[Optional[int], str]] = {}
     if smart:
-        photo_times = [media_time(p)[0] for _f, p, _e in photo_files]
+        photo_times = [single_shot_time(p) or media_time(p)[0] for _f, p, _e in photo_files]
         timed = []
         for filename, file_path, _ext in video_files:
             shot, _source = media_time(file_path)
@@ -1307,6 +1373,17 @@ def classify_photo_video_files_engine(
             "method": split["method"], "reason": split["reason"],
             "groups": {g: [v[0] for v in split[g]] for g in (VIDEO_BEFORE, VIDEO_AFTER, VIDEO_UNKNOWN)},  # type: ignore[union-attr]
         }
+
+    for filename, file_path, _ext in live_files:
+        try:
+            target_folder = os.path.join(output_folder, reserve_folder_name)
+            ensure_dir(target_folder)
+            place(file_path, get_unique_path(os.path.join(target_folder, filename)), "video", {"video_group": "live", "set": 0})
+            result.live_clip_count += 1
+        except Exception as exc:
+            result.error_count += 1
+            if len(result.error_samples or []) < 10:
+                result.error_samples.append(f"{filename}: {exc}")
 
     placed_video_index = 0
     for filename, file_path, _ext in video_files:
@@ -2223,6 +2300,7 @@ def is_admin() -> bool:
 
 # ------------------------------------------------------------------ 바탕화면 바로가기 (v4.5)
 SHORTCUT_TITLE = "현장 사진 분류기"
+DOWNLOAD_PAGE = "https://github.com/rescueparamedic/field-photo-classifier/releases/latest"
 INSTALLED_EXE_NAME = "FieldPhotoClassifier.exe"
 
 
@@ -2807,6 +2885,236 @@ def flush_outbox() -> int:
         return len(box) - len(left)
 
 
+# ------------------------------------------------------------------ 시작 인사말 (v4.9)
+GREETING_FILE = "greeting.json"          # 날씨 지역, 최근 문구, 최근 날씨(이 PC에만 저장)
+GREETING_REMEMBER = 14                   # 최근에 나온 문구는 다시 고르지 않음
+GREETING_WAIT_SECONDS = 1.3              # 날씨를 이만큼만 기다리고, 늦으면 날씨 없이 인사
+WEATHER_CACHE_MINUTES = 40
+WEATHER_URL = "https://www.weather.go.kr/w/rss/dfs/hr1-forecast.do?zone={}"  # 기상청 공개 동네예보(가입·비용 없음)
+# 지역: (기상청 번호, 응답에 들어 있어야 할 지역 이름). 번호가 틀리면 기상청이 서울 날씨를 주므로 이름까지 확인
+WEATHER_REGIONS = {
+    "서울": ("1114055000", "서울특별시 중구"), "경기": ("4111573000", "경기도 수원"), "인천": ("2820051000", "인천광역시"),
+    "강원": ("5111060000", "강원특별자치도 춘천"), "충북": ("4311152500", "충청북도 청주"), "충남": ("4413358000", "충청남도 천안"),
+    "대전": ("3017064000", "대전광역시"), "세종": ("3611055000", "세종특별자치시"), "전북": ("5211356000", "전북특별자치도 전주"),
+    "광주": ("1227051000", "남구 양림동"), "전남": ("1211051000", "목포시"), "경북": ("4711156000", "경상북도 포항"),
+    "경남": ("4812351000", "경상남도 창원"), "대구": ("2711059500", "대구광역시"), "부산": ("2647061000", "부산광역시"),
+    "울산": ("3114056000", "울산광역시"), "제주": ("5011059000", "제주특별자치도"),
+}
+
+GREETING_TITLES = {
+    "dawn": ["대표님, 일찍 나오셨네요!", "새벽을 여는 대표님, 멋지세요!", "대표님의 부지런함에 박수를!", "좋은 새벽이에요, 대표님~",
+             "남들보다 한발 먼저, 역시 대표님!", "오늘도 1등으로 출발하셨네요!"],
+    "morning": ["대표님 오늘도 즐겁게 시작하세요^^!", "좋은 아침이에요, 대표님!", "대표님, 오늘도 기분 좋게 출발~!", "활기찬 아침이에요, 대표님!",
+                "오늘도 멋진 하루 되세요, 대표님!", "대표님, 오늘은 좋은 일만 가득!", "상쾌하게 시작해요, 대표님^^", "대표님 오셨네요! 오늘도 힘차게!"],
+    "lunch": ["대표님, 점심은 맛있게 드셨어요?", "대표님, 든든하게 드시고 힘내세요!", "벌써 점심때네요, 대표님^^", "대표님, 오전도 멋지게 해내셨어요!",
+              "맛있는 점심이 최고의 보약이죠!", "잠깐 쉬어 가세요, 대표님~"],
+    "afternoon": ["대표님, 남은 시간도 화이팅하세요!", "오후도 힘차게 가볼까요, 대표님!", "대표님, 오늘도 정말 잘하고 계세요!", "조금만 더 힘내세요, 대표님^^",
+                  "대표님, 시원한 음료 한 잔 어떠세요?", "좋은 오후예요, 대표님!", "대표님 손길에 집이 또 좋아졌네요!"],
+    "evening": ["오늘도 고생 많으셨어요, 대표님~", "대표님, 오늘 하루도 최고였어요!", "수고하셨어요, 대표님^^", "대표님, 오늘도 멋지게 해내셨네요!",
+                "하루 마무리, 저도 도와드릴게요!", "대표님 덕분에 오늘도 한 집이 웃었어요!"],
+    "night": ["늦게까지 고생 많으셨어요, 대표님~", "대표님, 오늘도 정말 애쓰셨어요!", "늦은 시간까지 대단하세요, 대표님!", "대표님, 마무리는 저에게 맡기세요!",
+              "고생하신 대표님께 박수를 보내요!", "이 시간까지 수고 많으셨어요^^"],
+}
+GREETING_BODIES = {
+    "dawn": ["하루를 길게 쓰시는 만큼 좋은 일도 두 배로 생길 거예요.", "사진 정리는 금방 끝내 드릴게요. 따뜻한 차 한 잔 하세요~", "고요한 시간에 시작한 하루, 술술 풀릴 거예요!",
+             "일찍 시작한 만큼 여유로운 하루 되세요!"],
+    "morning": ["오늘 만나는 고객님마다 웃는 얼굴이실 거예요!", "사진 정리는 저에게 맡기고 가볍게 출발하세요~", "오늘 현장도 술술 풀릴 거예요!", "대표님 손이 닿는 집마다 환해질 거예요.",
+                "오늘은 왠지 좋은 연락이 올 것 같아요!", "안전하게, 즐겁게! 오늘도 응원할게요."],
+    "lunch": ["맛있는 식사로 충전하고 오후도 가볍게 가요!", "드시는 동안 사진은 제가 싹 정리해 둘게요~", "잠깐의 휴식이 오후를 더 가볍게 해 줄 거예요.", "잘 먹고 잘 쉬는 것도 실력이에요!"],
+    "afternoon": ["사진 정리는 순식간에 끝내 드릴게요!", "오늘 하신 일, 고객님이 오래 고마워하실 거예요.", "이제 절반 넘게 왔어요. 마무리까지 기분 좋게!", "꼼꼼한 대표님 솜씨, 사진에도 다 담겨 있어요.",
+                  "허리 한 번 쭉 펴고, 남은 일도 가볍게 가요!"],
+    "evening": ["빠르게 작업해드릴게요!", "사진은 제가 빠르게 정리할게요. 편히 쉬세요~", "오늘 흘린 땀만큼 좋은 소식이 찾아올 거예요.", "맛있는 저녁 드시고 푹 쉬세요!",
+                "금방 끝내 드릴게요. 오늘 저녁은 여유롭게 보내세요^^"],
+    "night": ["빠르게 작업해드릴게요. 얼른 쉬셔야죠!", "금방 끝낼게요. 오늘은 푹 주무세요~", "오늘 애쓰신 만큼 내일은 더 좋은 일이 있을 거예요.", "사진 정리는 순식간이에요. 편안한 밤 보내세요!"],
+}
+# 요일 문구: (낮에 볼 때, 저녁·밤에 볼 때)
+GREETING_WEEKDAYS = {
+    0: (["월요일부터 기운이 좋은데요? 이번 주도 술술 풀릴 거예요!", "새로운 한 주, 좋은 현장만 가득하길 바라요!"], ["월요일을 잘 넘기셨으니 이번 주는 순조로울 거예요!"]),
+    1: (["화요일엔 화이팅! 오늘도 응원할게요."], ["화요일도 깔끔하게 마무리! 푹 쉬세요~"]),
+    2: (["벌써 한 주의 한가운데예요. 정말 잘하고 계세요!"], ["수요일까지 잘 달려오셨어요. 이제 주말이 더 가까워요!"]),
+    3: (["목요일이에요. 주말이 저만치 보이네요!"], ["하루만 더 하면 금요일이에요. 오늘도 수고하셨어요!"]),
+    4: (["신나는 금요일! 오늘은 기분 좋게 마무리해요~", "드디어 금요일이에요. 발걸음도 가볍게!"], ["불금이네요! 이번 주도 정말 고생 많으셨어요~"]),
+    5: (["토요일에도 열심이신 대표님, 정말 존경스러워요!"], ["토요일 저녁이에요. 맛있는 거 드시고 푹 쉬세요~"]),
+    6: (["일요일에도 나오셨네요! 얼른 끝내고 쉬실 수 있게 도울게요."], ["편안한 일요일 저녁 되세요. 내일도 응원할게요!"]),
+}
+# 날씨 문구: (낮에 볼 때, 저녁·밤에 볼 때)
+GREETING_WEATHERS = {
+    "rain": (["비 오는 날엔 천천히, 안전하게! 마음만은 맑음이에요~", "빗소리 들으며 따뜻한 커피 한 잔 어떠세요?", "비가 와도 대표님 하루는 반짝반짝할 거예요!"],
+             ["비가 오네요. 돌아가는 길 천천히 조심히 가세요~", "빗소리 들으며 오늘은 푹 쉬세요."]),
+    "snow": (["눈이 와요! 길 미끄러우니 천천히, 안전 운전하세요~", "하얀 눈처럼 기분 좋은 소식이 올 거예요!"],
+             ["눈길 조심히 들어가세요. 따뜻한 저녁 되시고요~", "눈 오는 밤이네요. 따뜻하게 푹 쉬세요!"]),
+    "umbrella": (["비 소식이 있어요. 우산 하나 챙기시면 든든할 거예요!"], ["비 소식이 있어요. 창문 한번 살피고 편히 쉬세요~"]),
+    "hot": (["더운 날씨네요. 시원한 물 자주 드시고 쉬엄쉬엄 하세요!", "이 더위에도 멋지게 일하시는 대표님, 최고예요!"],
+            ["더운 하루 고생 많으셨어요. 시원하게 샤워하고 푹 쉬세요!"]),
+    "cold": (["많이 춥죠? 따뜻하게 입고, 마음은 더 훈훈하게!", "추운 날엔 따뜻한 국물이 최고예요. 든든히 드세요~"],
+             ["추운 날 정말 고생하셨어요. 따뜻하게 몸 녹이세요~"]),
+    "clear": (["날씨도 맑고, 일하기 딱 좋은 날이네요!", "하늘이 맑아요. 대표님 하루도 맑음!", "맑은 하늘처럼 시원하게 풀리는 하루 되세요~"],
+              ["맑은 밤이에요. 별처럼 빛난 하루, 고생하셨어요!"]),
+    "cloudy": (["구름이 있어도 대표님 하루는 맑음이에요!", "선선하게 일하기 좋은 하늘이네요. 오늘도 가볍게!"], ["포근한 구름 이불 덮고 오늘은 푹 쉬세요~"]),
+}
+
+
+def greeting_slot(now: datetime) -> str:
+    h = now.hour
+    for start, name in ((22, "night"), (18, "evening"), (14, "afternoon"), (11, "lunch"), (7, "morning"), (4, "dawn")):
+        if h >= start:
+            return name
+    return "night"
+
+
+def weather_mood(weather: Optional[Dict[str, object]]) -> str:
+    """날씨 → 문구 종류. 비·눈 > 더위·추위 > 비 소식 > 맑음·구름."""
+    if not weather:
+        return ""
+    kind, temp = str(weather.get("kind", "")), weather.get("temp")
+    if kind in ("rain", "snow"):
+        return kind
+    if isinstance(temp, (int, float)):
+        if temp >= 30:
+            return "hot"
+        if temp <= -3:
+            return "cold"
+    if float(weather.get("pop", 0) or 0) >= 60:  # type: ignore[arg-type]
+        return "umbrella"
+    return kind if kind in GREETING_WEATHERS else ""
+
+
+def compose_greeting(now: datetime, weather: Optional[Dict[str, object]] = None, recent: Iterable[str] = (), rng=random) -> Dict[str, str]:
+    """시간대 인사 + (날씨·요일·응원 중 하나). 최근에 본 문구는 피해서 무작위로 고릅니다."""
+    slot = greeting_slot(now)
+    late = 1 if slot in ("evening", "night") else 0
+    seen = set(recent)
+
+    def pick(pool: List[str]) -> str:
+        return rng.choice([t for t in pool if t not in seen] or pool)
+
+    day = (now - timedelta(hours=4)).weekday()  # 새벽 4시 전은 전날의 늦은 밤으로 봄
+    choices = [(4, GREETING_BODIES[slot]), (3, GREETING_WEEKDAYS[day][late])]
+    mood = weather_mood(weather)
+    if mood:
+        choices.append((3 if mood in ("clear", "cloudy") else 7, GREETING_WEATHERS[mood][late]))
+    fresh = [(w, p) for w, p in choices if any(t not in seen for t in p)] or choices
+    pool = rng.choices([p for _w, p in fresh], weights=[w for w, _p in fresh])[0]
+    icon = mood if mood in ("rain", "snow") else "moon" if late or now.hour < 6 else "cloud" if mood in ("cloudy", "umbrella") else "sun"
+    return {"title": pick(GREETING_TITLES[slot]), "body": pick(pool), "icon": icon, "slot": slot}
+
+
+def parse_weather(xml_text: str, expected_place: str, now: datetime) -> Optional[Dict[str, object]]:
+    """기상청 동네예보에서 지금과 가장 가까운 시각의 날씨. 다른 지역 응답이거나 3시간 넘게 어긋나면 None."""
+    def field(block: str, name: str) -> str:  # 예전 설치 파일에 xml 부품이 없을 수 있어 직접 읽음
+        match = re.search(rf"<{name}>\s*([^<]*?)\s*</{name}>", block)
+        return match.group(1) if match else ""
+
+    try:
+        if expected_place not in field(xml_text, "category"):
+            return None
+        base = datetime.strptime(field(xml_text, "tm")[:8], "%Y%m%d")
+        rows = []
+        for data in re.findall(r"<data\b.*?</data>", xml_text, re.DOTALL):
+            when = base + timedelta(days=int(field(data, "day") or 0), hours=int(field(data, "hour") or 0))
+            rows.append((abs((when - now).total_seconds()), data))
+        gap, data = min(rows, key=lambda r: r[0])
+        if gap > 3 * 3600:
+            return None
+        rain, sky = int(field(data, "pty") or 0), int(field(data, "sky") or 0)
+        kind = "snow" if rain in (2, 3, 6, 7) else "rain" if rain else "clear" if sky == 1 else "cloudy"
+        return {"kind": kind, "temp": float(field(data, "temp")), "text": field(data, "wfKor"),
+                "pop": float(field(data, "pop") or 0)}
+    except Exception:
+        return None
+
+
+def fetch_weather(region: str, now: Optional[datetime] = None, timeout: float = 4) -> Optional[Dict[str, object]]:
+    """지역 번호만 보내고 예보를 받음. 인터넷이 없거나 실패하면 None(인사말은 날씨 없이 나감)."""
+    if region not in WEATHER_REGIONS:
+        return None
+    zone, place = WEATHER_REGIONS[region]
+    try:
+        import urllib.request
+        url = os.environ.get("PVC_WEATHER_URL", "").strip() or WEATHER_URL  # 환경변수는 테스트용
+        request = urllib.request.Request(url.format(zone), headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            text = response.read(500_000).decode("utf-8", "replace")
+        return parse_weather(text, place, now or datetime.now())
+    except Exception:
+        return None
+
+
+def balance_lines(widget: tk.Misc, text: str, size: int, bold: bool, width: int) -> str:
+    """한 줄에 안 들어가면 문장이 끝나는 곳(없으면 띄어쓰기) 중 가운데와 가장 가까운 곳에서 줄을 바꿈."""
+    font = tkfont.Font(root=widget, family=UI_FONT, size=size, weight="bold" if bold else "normal")
+    if font.measure(text) <= width:
+        return text
+    spaces = [i for i, c in enumerate(text) if c == " "]
+    fits = [i for i in spaces if max(font.measure(text[:i]), font.measure(text[i + 1:])) <= width]
+    ends = [i for i in fits if text[i - 1] in ".!?~^,"]
+    best = min(ends or fits or [0], key=lambda i: abs(i - len(text) / 2))
+    return text[:best] + "\n" + text[best + 1:] if best else text
+
+
+def load_greeting_state() -> Dict[str, object]:
+    state = _read_json_file(os.path.join(app_base_dir(), GREETING_FILE), {})
+    return state if isinstance(state, dict) else {}
+
+
+def save_greeting_state(**changes) -> None:
+    try:
+        atomic_write_json(os.path.join(app_base_dir(), GREETING_FILE), {**load_greeting_state(), **changes})
+    except Exception:
+        pass  # 저장이 안 돼도 인사와 정리는 그대로
+
+
+class GreetingIcon(tk.Canvas):
+    """해·구름·비·눈·달 그림."""
+
+    def __init__(self, parent, T: Dict[str, str], kind: str, size: int = 84):
+        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+        dark = _rgb(T["bg"])[0] < 128
+        tint = {"sun": ("#FFF3D6", "#352A10"), "moon": ("#ECEAFB", "#25223D")}.get(kind, ("#E6F0FC", "#17263B"))[1 if dark else 0]
+        sun, cloud, water, moon = "#FFB51F", "#A9C6EA" if not dark else "#7F9FC8", "#3D8BFF", "#7C6FE0" if not dark else "#A99FF5"
+        if not AA_AVAILABLE:
+            self.create_oval(0, 0, size, size, fill=tint, outline="")
+            self.create_text(size / 2, size / 2, text={"sun": "☀", "moon": "☾", "rain": "☂", "snow": "❄"}.get(kind, "☁"),
+                             fill=moon if kind == "moon" else sun if kind == "sun" else water, font=(UI_FONT, 26))
+            return
+
+        def paint(d, s):
+            u = size / 84 * s
+
+            def dot(x, y, r, fill):
+                d.ellipse([(x - r) * u, (y - r) * u, (x + r) * u, (y + r) * u], fill=fill)
+
+            def cloud_at(x, y):
+                dot(x - 11, y + 2, 9, cloud)
+                dot(x + 1, y - 5, 12, cloud)
+                dot(x + 13, y + 3, 8, cloud)
+                d.rounded_rectangle([(x - 20) * u, (y + 1) * u, (x + 21) * u, (y + 11) * u], radius=5 * u, fill=cloud)
+
+            dot(42, 42, 42, tint)
+            if kind == "sun":
+                dot(42, 42, 12, sun)
+                for i in range(8):
+                    a = math.pi * i / 4
+                    _stroke(d, u, [(42 + 18 * math.cos(a), 42 + 18 * math.sin(a)), (42 + 23.5 * math.cos(a), 42 + 23.5 * math.sin(a))], sun, 4)
+            elif kind == "moon":
+                dot(41, 42, 18, moon)
+                dot(49, 36, 15.5, tint)
+                dot(58, 30, 2.2, sun)
+                dot(62, 43, 1.6, sun)
+            else:
+                if kind == "cloud":
+                    dot(52, 33, 10, sun)
+                cloud_at(41, 44 if kind == "cloud" else 38)
+                if kind == "rain":
+                    for x in (31, 42, 53):
+                        _stroke(d, u, [(x, 55), (x - 3, 62)], water, 3.4)
+                elif kind == "snow":
+                    for x, y in ((31, 57), (42, 62), (53, 57)):
+                        dot(x, y, 2.8, water)
+        self._img = aa_photo(self, size, size, self.cget("bg"), paint, key=("greeting", kind, tint))
+        self.create_image(0, 0, image=self._img, anchor="nw")
+
+
 class PhotoVideoClassifierApp:
     """v4.0 버튼 하나 화면: 폴더 놓기 → 나누기 → (정리하는 중 모션) → 끝 + 결과 폴더 자동 열기."""
 
@@ -2845,6 +3153,8 @@ class PhotoVideoClassifierApp:
         threading.Thread(target=flush_outbox, daemon=True).start()  # 지난번에 못 보낸 개선 요청 다시 보내기
         threading.Thread(target=shortcut_startup, daemon=True).start()  # 바탕화면 아이콘 만들기·새 그림으로 바꾸기
         self._shortcut_status = ""
+        self.weather_region = "서울"
+        self.greeting_window: Optional[tk.Toplevel] = None
         if DND_AVAILABLE:
             try:
                 self.root.drop_target_register(DND_FILES)
@@ -3211,6 +3521,117 @@ class PhotoVideoClassifierApp:
                 "separate_video": o.separate_video, "photo_prefix": o.photo_prefix, "video_folder_name": o.video_folder_name,
                 "video_per_folder": 1, "theme": "black" if self.theme_var.get() == "black" else "white"}
 
+    # ---------------------------------------------------------------- 시작 인사말
+    def start_greeting(self) -> None:
+        """날씨를 잠깐 기다렸다가 인사말 창을 띄움. 실패해도 프로그램에는 영향 없음."""
+        try:
+            state = load_greeting_state()
+            self.weather_region = str(state.get("region", "")) if state.get("region") in WEATHER_REGIONS else "서울"
+            cached, now = state.get("weather"), time.time()
+            if (isinstance(cached, dict) and cached.get("region") == self.weather_region
+                    and 0 <= now - float(cached.get("at", 0) or 0) < WEATHER_CACHE_MINUTES * 60):
+                self.root.after(150, lambda: self._show_greeting(cached))
+                return
+            self._load_weather(self._show_greeting, GREETING_WAIT_SECONDS)
+        except Exception:
+            pass
+
+    def _load_weather(self, done, wait_seconds: float) -> None:
+        box: Dict[str, object] = {}
+        region = self.weather_region
+
+        def work():
+            weather = fetch_weather(region)
+            if weather:
+                weather.update(region=region, at=time.time())
+            box["weather"] = weather
+
+        threading.Thread(target=work, daemon=True).start()
+        deadline = time.monotonic() + wait_seconds
+
+        def poll():
+            if "weather" not in box and time.monotonic() < deadline:
+                self.root.after(50, poll)
+                return
+            weather = box.get("weather")
+            if isinstance(weather, dict):
+                save_greeting_state(weather=weather)
+            done(weather)
+        self.root.after(50, poll)
+
+    def _show_greeting(self, weather=None) -> None:
+        try:
+            recent = [str(x) for x in load_greeting_state().get("recent", []) or []]  # type: ignore[union-attr]
+            greeting = compose_greeting(datetime.now(), weather, recent)
+            save_greeting_state(recent=(recent + [greeting["title"], greeting["body"]])[-GREETING_REMEMBER:])
+            self._open_greeting(greeting, weather)
+        except Exception:
+            self.close_greeting()
+
+    def _open_greeting(self, greeting: Dict[str, str], weather) -> None:
+        self.close_greeting()
+        T = self.T
+        top = tk.Toplevel(self.root, bg=T["bg"])
+        self.greeting_window = top
+        top.withdraw()
+        top.title("오늘의 인사")
+        top.resizable(False, False)
+        top.transient(self.root)
+        body = tk.Frame(top, bg=T["bg"])
+        body.pack(padx=PAD, pady=(28, 22))
+        tk.Frame(body, bg=T["bg"], width=300, height=1).pack()  # 문구 길이와 상관없이 같은 너비
+        GreetingIcon(body, T, greeting["icon"]).pack()
+        self._label(body, balance_lines(self.root, greeting["title"], 13, True, 300), 13, True, wraplength=300, justify="center").pack(pady=(18, 6))
+        self._label(body, balance_lines(self.root, greeting["body"], 10, False, 290), 10, color=T["muted"], wraplength=290, justify="center").pack()
+        line = f"{self.weather_region} · {weather['text']} {round(float(weather['temp']))}°  ▾" if weather else f"날씨 지역: {self.weather_region}  ▾"
+        self.greeting_region = self._link(body, line, self._choose_region, 8)
+        self.greeting_region.pack(pady=(16, 14))
+        button = BigButton(body, "닫기", self.close_greeting, T)
+        button.configure(width=300)
+        button.pack(fill="x")
+        for key in ("<Return>", "<Escape>"):
+            top.bind(key, lambda _e: self.close_greeting())
+        top.protocol("WM_DELETE_WINDOW", self.close_greeting)
+        top.update_idletasks()
+        w, h = top.winfo_reqwidth(), top.winfo_reqheight()
+        x = self.root.winfo_rootx() + (self.root.winfo_width() - w) // 2
+        y = self.root.winfo_rooty() + max(0, (self.root.winfo_height() - h) // 2 - 16)
+        top.geometry(f"{w}x{h}+{x}+{y}")
+        top.deiconify()
+        set_dark_titlebar(top, self.theme_var.get() == "black")
+        top.lift()
+        top.focus_set()
+
+    def close_greeting(self) -> None:
+        top, self.greeting_window = self.greeting_window, None
+        if top is not None:
+            try:
+                top.destroy()
+            except Exception:
+                pass
+
+    def _choose_region(self) -> None:
+        menu = tk.Menu(self.greeting_window, tearoff=0, font=(UI_FONT, 10))
+        for i, name in enumerate(WEATHER_REGIONS):
+            menu.add_command(label=("✓ " if name == self.weather_region else "    ") + name, columnbreak=i == 9,
+                             command=lambda n=name: self.set_weather_region(n))
+        link = self.greeting_region
+        try:
+            menu.tk_popup(link.winfo_rootx(), link.winfo_rooty() + link.winfo_height())
+        finally:
+            menu.grab_release()
+
+    def set_weather_region(self, name: str) -> None:
+        self.weather_region = name
+        save_greeting_state(region=name, weather=None)
+        self.greeting_region.configure(text=f"{name} 날씨 확인 중…")
+        window = self.greeting_window
+
+        def done(weather):
+            if self.greeting_window is window and window is not None:  # 그사이 닫았으면 다시 띄우지 않음
+                self._show_greeting(weather)
+        self._load_weather(done, 4)
+
     # ---------------------------------------------------------------- 폴더 넣기
     def choose_folder(self) -> None:
         path = filedialog.askdirectory(title="현장 폴더 선택", mustexist=True)
@@ -3322,8 +3743,12 @@ class PhotoVideoClassifierApp:
         if manifest:
             links.append(("되돌리기", lambda m=manifest, f=list(self.last_output_paths): self._ask_restore(m, f)))
         links.append(("다른 현장", self.clear_folders))
+        message = "결과 폴더를 열어 두었어요"
+        if any(r.heif_unread_count for r in results) and launcher_exe():
+            message += "\n아이폰 사진은 새 설치 파일을 받아야 더 정확하게 나눠요"
+            links.append(("새로 받기", self.open_download_page))
         if ok:
-            self.done_info = {"ok": True, "title": "끝났어요", "message": "결과 폴더를 열어 두었어요",
+            self.done_info = {"ok": True, "title": "끝났어요", "message": message,
                               "button": "결과 폴더 열기", "button_command": self.open_results, "links": links}
         else:
             problem = len(failures) + errors
@@ -3337,6 +3762,10 @@ class PhotoVideoClassifierApp:
         self.show("done")
         if results:
             self.open_results()
+
+    def open_download_page(self) -> None:
+        import webbrowser
+        webbrowser.open(DOWNLOAD_PAGE)
 
     def open_results(self) -> None:
         for path in self.last_output_paths[:3]:
@@ -3389,7 +3818,8 @@ def main() -> None:
         except Exception:
             pass
     root = create_root()
-    PhotoVideoClassifierApp(root)
+    app = PhotoVideoClassifierApp(root)
+    root.after(200, app.start_greeting)
     root.mainloop()
 
 

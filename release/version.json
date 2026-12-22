@@ -1,10 +1,10 @@
 {
-  "version": "4.7",
+  "version": "4.9",
   "file": "classifier.py",
-  "sha256": "d752a593d38e91a7358093413ac00d8bc2f56893a18525155ffb298202caab0c",
-  "size": 201684,
+  "sha256": "42d0541b61dafd442fb33f6ae467ac358b8141e2953c1854c5af0d587d7d9c34",
+  "size": 228250,
   "min_launcher": 1,
-  "source": "photo_video_classifier_v4_7_singles.py",
-  "released_at": "2026-12-23 01:15",
-  "notes": "한 장씩 찍은 사진도 앵글별로 나눔"
+  "source": "photo_video_classifier_v4_9_greeting.py",
+  "released_at": "2026-12-23 01:46",
+  "notes": "시작 인사말, 아이폰(HEIC) 사진과 라이브 포토 지원"
 }
