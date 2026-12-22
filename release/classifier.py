@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.6 Icon (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v4.7 Singles (현장 사진 분류기)
+
+v4.7 변경 사항
+41) 한 장씩 찍은 사진도 앵글별로 나누기 (연사 분류는 그대로)
+   - 연사가 아닌 사진을 찍은 순서로 보면서, 바로 앞 사진과 비슷하면 같은 앵글로 묶음(3분 넘게 떨어지면 다른 앵글)
+   - 묶은 뒤에는 연사와 똑같이: 많이 흔들린 컷을 빼고 앞 폴더부터 1장씩, 남는 컷은 예비 폴더
+   - 한 장짜리 연사(_001만 있는 사진)도 한 장씩 찍은 사진으로 봄
+   - 시각도 없고 이름 순서도 섞인 사진(메신저로 받은 사진 등)은 순서와 상관없이 비슷한 것끼리 묶음
+   - 그림을 읽을 수 없는 형식(HEIC 등)은 찍은 시각 간격(6초)으로 묶고, 시각도 모르면 예전처럼 번호 순서로 나눔
 
 v4.6 변경 사항
 40) 아이콘도 자동 업데이트
@@ -150,8 +158,9 @@ import struct
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, asdict
+from dataclasses import dataclass, asdict, field
 from datetime import datetime, timedelta, timezone
+from operator import mul
 from pathlib import Path
 from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
@@ -174,9 +183,9 @@ except Exception:
     PIL_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.6"
+APP_VERSION = "v4.7"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v4.6_icon"
+MANIFEST_VERSION = "standalone_v4.7_singles"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -191,6 +200,13 @@ TIMESTAMP_NAME_RE = re.compile(r"^(?:VID_|IMG_|PXL_)?(\d{8})_(\d{6})")
 DEFAULT_RESERVE_FOLDER_NAME = "00. 예비(제외컷)"
 AUTO_BLUR_RATIO = 0.85           # 같은 연사 선명도 중간값 대비 이 비율 미만이면 흔들린 컷
 AUTO_MIN_BURST_FOR_RECOMMEND = 5 # 이보다 짧은 연사는 세트 수 추천 계산에서 제외
+# 한 장씩 찍은 사진(v4.7). 값은 실제 현장 사진을 다시 찍은 것처럼 바꿔 재서 정함
+ANGLE_SAME_SIMILARITY = 0.92     # 두 사진이 이만큼 비슷하면 같은 앵글(실측: 같은 앵글 놓침 0.9%, 이웃 앵글 합침 7.2%)
+ANGLE_MAX_GAP_SECONDS = 180      # 비슷해도 이보다 오래 떨어지면 다른 앵글(작업 전/후를 섞지 않음)
+ANGLE_BLIND_GAP_SECONDS = 6      # 그림을 못 읽을 때: 이 시간 안에 이어 찍은 사진을 같은 앵글로 봄
+SINGLE_BLUR_RATIO = 0.55         # 다시 겨눠 찍으면 선명도가 원래 조금씩 달라서 연사(0.85)보다 너그럽게
+SIGNATURE_SIZE = 24
+SIGNATURE_SHIFT = 4
 BURST_NAME_RE = re.compile(r"^(?P<date>\d{8})_(?P<time>\d{6})_(?P<frame>\d{3})$")
 WINDOW_TITLE = f"{APP_NAME} {APP_VERSION}"
 
@@ -603,9 +619,10 @@ class AutoSetAnalysis:
     non_burst: List[Tuple[str, str]]
     blur_ratio: float = AUTO_BLUR_RATIO
     recommended_set_count: int = 0
+    blur_ratios: Dict[str, float] = field(default_factory=dict)  # 묶음별로 다른 흔들림 기준(한 장씩 찍은 묶음)
 
     def usable(self, key: str) -> List[Dict[str, object]]:
-        return usable_burst_frames(self.bursts.get(key, []), self.blur_ratio)
+        return usable_burst_frames(self.bursts.get(key, []), self.blur_ratios.get(key, self.blur_ratio))
 
     def summary_lines(self) -> List[str]:
         lengths = [len(v) for v in self.bursts.values()]
@@ -828,33 +845,152 @@ def analysis_matches(analysis: Optional["AutoSetAnalysis"], source_folder: str, 
     return known == set(photo_names)
 
 
+def photo_signature(path: str) -> Optional[List[int]]:
+    """앵글 비교용 작은 흑백 그림(24x24). 읽을 수 없으면 None."""
+    if not PIL_AVAILABLE:
+        return None
+    try:
+        with Image.open(path) as im:  # type: ignore[union-attr]
+            try:
+                im.draft("L", (400, 400))
+            except Exception:
+                pass
+            small = im.convert("L").resize((48, 48), Image.BOX)  # type: ignore[union-attr]
+        small = small.filter(ImageFilter.GaussianBlur(1.5))  # type: ignore[union-attr]
+        return list(small.resize((SIGNATURE_SIZE, SIGNATURE_SIZE), Image.BOX).tobytes())  # type: ignore[union-attr]
+    except Exception:
+        return None
+
+
+def signature_similarity(a: List[int], b: List[int], shift: int = SIGNATURE_SHIFT) -> float:
+    """밝기 차이와 조금 움직인 것은 무시하고 두 그림이 얼마나 같은지(1.0 = 같음)."""
+    n = SIGNATURE_SIZE
+    best = -1.0
+    for dy in range(-shift, shift + 1):
+        rows = range(max(0, dy), min(n, n + dy))
+        for dx in range(-shift, shift + 1):
+            x0, x1 = max(0, dx), min(n, n + dx)
+            va: List[int] = []
+            vb: List[int] = []
+            for y in rows:
+                va += a[y * n + x0: y * n + x1]
+                vb += b[(y - dy) * n + x0 - dx: (y - dy) * n + x1 - dx]
+            k, sa, sb = len(va), sum(va), sum(vb)
+            da = k * sum(map(mul, va, va)) - sa * sa
+            db = k * sum(map(mul, vb, vb)) - sb * sb
+            if da > 0 and db > 0:
+                best = max(best, (k * sum(map(mul, va, vb)) - sa * sb) / (da * db) ** 0.5)
+    return best
+
+
+EXIF_TIME_RE = re.compile(rb"((?:19|20)\d\d:[01]\d:[0-3]\d [0-2]\d:[0-5]\d:[0-5]\d)\x00")
+
+
+def single_shot_time(path: str) -> Optional[datetime]:
+    """한 장 사진의 촬영 시각: 파일명 → 사진 속 촬영 정보(아이폰 등). 복사하면 바뀌는 파일 수정 시각은 쓰지 않음."""
+    found = time_from_name(path)
+    if found is not None:
+        return found
+    try:
+        with open(path, "rb") as fh:
+            times = EXIF_TIME_RE.findall(fh.read(4_000_000 if path.lower().endswith(".heic") else 131_072))
+        return datetime.strptime(min(times).decode("ascii"), "%Y:%m:%d %H:%M:%S") if times else None
+    except Exception:
+        return None
+
+
+def _natural_key(filename: str) -> List[Tuple[int, int, str]]:
+    return [(0, int(p), "") if p.isdigit() else (1, 0, p) for p in re.split(r"(\d+)", str(filename).lower()) if p]
+
+
+def group_single_photos(photos: List[Tuple[str, str]]) -> Tuple[List[List[Dict[str, object]]], List[Tuple[str, str]]]:
+    """한 장씩 찍은 사진을 찍은 순서대로 보며 같은 앵글끼리 묶습니다. 파일은 읽기만 합니다.
+    결과: (앵글 묶음들, 그림도 시각도 몰라서 묶지 못한 사진)."""
+    def read(item: Tuple[str, str]) -> Dict[str, object]:
+        filename, path = item
+        sig = photo_signature(path)
+        return {"filename": filename, "path": path, "sig": sig, "time": single_shot_time(path),
+                "sharpness": measure_sharpness(path) if sig is not None else None}
+
+    with ThreadPoolExecutor(max_workers=min(8, (os.cpu_count() or 2))) as pool:
+        shots = list(pool.map(read, photos))
+    unknown = [(str(s["filename"]), str(s["path"])) for s in shots if s["sig"] is None and s["time"] is None]
+    shots = [s for s in shots if s["sig"] is not None or s["time"] is not None]
+    shots.sort(key=lambda s: (s["time"] is None, s["time"] or datetime.min, _natural_key(str(s["filename"]))))
+
+    def same_angle(group: List[Dict[str, object]], shot: Dict[str, object]) -> bool:
+        last = group[-1]
+        gap = None
+        if last["time"] is not None and shot["time"] is not None:
+            gap = (shot["time"] - last["time"]).total_seconds()  # type: ignore[operator]
+            if gap > ANGLE_MAX_GAP_SECONDS:
+                return False
+        if last["sig"] is None or shot["sig"] is None:
+            return gap is not None and gap <= ANGLE_BLIND_GAP_SECONDS
+        return any(p["sig"] is not None and signature_similarity(p["sig"], shot["sig"]) >= ANGLE_SAME_SIMILARITY  # type: ignore[arg-type]
+                   for p in reversed(group[-2:]))
+
+    groups: List[List[Dict[str, object]]] = []
+    for shot in shots:
+        if groups and same_angle(groups[-1], shot):
+            groups[-1].append(shot)
+        else:
+            groups.append([shot])
+    timed = [g for g in groups if g[0]["time"] is not None]
+    return timed + _regroup_if_shuffled([g for g in groups if g[0]["time"] is None]), unknown
+
+
+def _regroup_if_shuffled(groups: List[List[Dict[str, object]]]) -> List[List[Dict[str, object]]]:
+    """시각을 모르는 사진의 이름 순서가 뒤섞여 있으면(대부분 짝을 못 찾음) 순서와 상관없이 같은 앵글을 찾아 묶음.
+    순서가 맞는 사진까지 이렇게 하면 비슷한 작업 전/후가 섞이므로, 묶음이 절반보다 훨씬 줄어들 때만 사용."""
+    total = sum(len(g) for g in groups)
+    if total < 6 or sum(1 for g in groups if len(g) == 1) * 2 < len(groups):
+        return groups
+    merged: List[List[Dict[str, object]]] = []
+    for group in groups:
+        sig = group[0]["sig"]
+        home = next((m for m in merged if any(
+            signature_similarity(p["sig"], sig, 0) >= 0.25 and signature_similarity(p["sig"], sig) >= ANGLE_SAME_SIMILARITY  # type: ignore[arg-type]
+            for p in m[:5])), None)
+        if home is None:
+            merged.append(list(group))
+        else:
+            home.extend(group)
+    return merged if len(merged) <= 0.4 * total else groups
+
+
 def build_smart_plan(analysis: "AutoSetAnalysis", folder_count: int) -> Dict[str, object]:
-    """v3.9 번호 순환: 앵글(연사)마다 흔들린 컷을 빼고 폴더 1..N에 1장씩, 모자라면 앞 폴더부터 있는 만큼만."""
+    """앵글(연사 1회 또는 한 장씩 찍은 같은 앵글 묶음)마다 흔들린 컷을 빼고 폴더 1..N에 1장씩,
+    모자라면 앞 폴더부터 있는 만큼만."""
     folder_count = int(folder_count)
     if folder_count < 1:
         raise ValueError("사진 폴더 개수는 1 이상이어야 합니다.")
-    plan = build_auto_set_plan(analysis, folder_count) if analysis.bursts else {
-        "entries": [], "shortage": 0, "blur_excluded": 0, "set_count": folder_count}
-    entries = [e for e in plan["entries"] if e.get("reason") != "not_burst"]  # type: ignore[union-attr]
-    singles: List[Tuple[datetime, str, str]] = []
+    bursts = {k: v for k, v in analysis.bursts.items() if len(v) > 1}
+    singles = [(str(v[0]["filename"]), str(v[0]["path"])) for v in analysis.bursts.values() if len(v) == 1]
     no_serial: List[str] = []
     for filename, path in analysis.non_burst:
-        shot = time_from_name(filename)
-        if shot is not None:
-            singles.append((shot, filename, path))
-            continue
-        serial = extract_serial_number(filename)
-        if serial is None:
+        if extract_serial_number(filename) is None:
             no_serial.append(filename)
-            continue
+        else:
+            singles.append((filename, path))
+    groups, unknown = group_single_photos(singles) if singles else ([], [])
+    ratios: Dict[str, float] = {}
+    for i, group in enumerate(groups, 1):
+        key = f"single_{i:03d}"
+        bursts[key] = [{"filename": s["filename"], "path": s["path"], "frame": n, "sharpness": s["sharpness"]} for n, s in enumerate(group, 1)]
+        ratios[key] = SINGLE_BLUR_RATIO
+    merged = AutoSetAnalysis(source_folder=analysis.source_folder, bursts=bursts, non_burst=[],
+                             blur_ratio=analysis.blur_ratio, blur_ratios=ratios)
+    plan = build_auto_set_plan(merged, folder_count) if bursts else {
+        "entries": [], "shortage": 0, "blur_excluded": 0, "set_count": folder_count}
+    entries: List[Dict[str, object]] = list(plan["entries"])  # type: ignore[call-overload]
+    for filename, path in unknown:
+        serial = extract_serial_number(filename) or 0
         entries.append({"filename": filename, "path": path, "set": ((serial - 1) % folder_count) + 1, "reason": "serial", "burst": ""})
-    singles.sort(key=lambda s: (s[0], s[1].lower()))
-    for i, (_shot, filename, path) in enumerate(singles):
-        entries.append({"filename": filename, "path": path, "set": (i % folder_count) + 1, "reason": "single", "burst": ""})
-    usable_lengths = [len(analysis.usable(k)) for k in analysis.bursts]
     plan["entries"] = entries
     plan["no_serial"] = no_serial
-    plan["full_set_count"] = min([folder_count] + usable_lengths)
+    plan["single_groups"] = [len(g) for g in groups]
+    plan["full_set_count"] = min([folder_count] + [len(merged.usable(k)) for k in bursts])
     return plan
 
 
@@ -1064,6 +1200,7 @@ def classify_photo_video_files_engine(
             "blur_ratio": auto_analysis.blur_ratio,
             "reserve_folder_name": reserve_folder_name,
             "shortage_slots": int(auto_plan["shortage"]),
+            "single_groups": auto_plan["single_groups"],
             "bursts": [
                 {"burst": key, "frames": len(frames), "usable": len(auto_analysis.usable(key))}
                 for key, frames in auto_analysis.bursts.items()
