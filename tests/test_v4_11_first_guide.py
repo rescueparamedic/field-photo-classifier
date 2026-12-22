@@ -40,7 +40,7 @@ class FirstGuideTests(unittest.TestCase):
                     elif self.greeting_window is not None:
                         seen.append("greeting")
                     if seen or time.time() > end:
-                        root.after(50, root.destroy)
+                        root.after(50, root.destroy) if seen else root.destroy()  # 안 떴으면 뜨기 전에 바로 끔
                     else:
                         root.after(20, watch)
                 root.after(20, watch)

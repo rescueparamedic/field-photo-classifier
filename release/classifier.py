@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v5.0 Soft (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v5.1 Video Default (현장 사진 분류기)
+
+v5.1 변경 사항
+47) 영상 기본값을 '폴더마다 전·후 1개'로 변경
+   - 사용방법 창의 '영상은 작업 전·후로 나눠요' 설명과 처음 설정이 달랐음
+   - 설정을 저장한 적이 없는 PC에만 적용. 저장해 둔 설정은 '한 폴더에 모으기'를 포함해 그대로 따름
 
 v5.0 변경 사항 (분류·안전 기능은 v4.11 그대로, 화면 디자인만 교체)
 46) 종이색 바탕에 솟고 파인 입체 화면
@@ -225,9 +230,9 @@ except Exception:
     HEIF_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v5.0"
+APP_VERSION = "v5.1"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v5.0_soft"
+MANIFEST_VERSION = "standalone_v5.1_video_default"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -397,7 +402,9 @@ def normalize_default_settings(settings: Dict[str, object]) -> Dict[str, object]
     if mode not in {"move", "copy"}:
         mode = "copy"
 
-    separate_video = as_bool(settings.get("separate_video", True), True)
+    # 저장된 설정이 전혀 없으면 '폴더마다 전·후 1개'. 저장된 설정에 이 값만 빠졌거나 깨졌으면 예전 기본값(모으기)을 지킴
+    keep_old = bool(settings)
+    separate_video = as_bool(settings.get("separate_video", keep_old), keep_old)
 
     distribution_mode = str(settings.get("distribution_mode", DISTRIBUTION_SERIAL) or DISTRIBUTION_SERIAL).strip().lower()
     if distribution_mode not in {DISTRIBUTION_SERIAL, DISTRIBUTION_AUTO, DISTRIBUTION_SMART}:

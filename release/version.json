@@ -1,10 +1,10 @@
 {
-  "version": "5.0",
+  "version": "5.1",
   "file": "classifier.py",
-  "sha256": "200337943d5d86219a99366c47f7c567144898c4e5148ab3393025208955782f",
-  "size": 241643,
+  "sha256": "ad1f15e875fd36a0d18747ff0b7e93332a3199b6ef1d5600f033265a01f23144",
+  "size": 242189,
   "min_launcher": 1,
-  "source": "photo_video_classifier_v5_0_soft.py",
-  "released_at": "2026-12-23 03:04",
-  "notes": "종이색 입체 디자인으로 화면을 새로 꾸밈"
+  "source": "photo_video_classifier_v5_1_video_default.py",
+  "released_at": "2026-12-23 03:11",
+  "notes": "영상을 처음부터 폴더마다 작업 전·후 1개씩 나눠 담음"
 }
