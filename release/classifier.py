@@ -1,6 +1,12 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.10 Guide (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v4.11 First Guide (현장 사진 분류기)
+
+v4.11 변경 사항
+45) 설치하고 처음 켤 때 사용방법 창을 저절로 띄움
+   - 처음 한 번만 인사말 대신 사용방법 창이 뜨고, 그다음부터는 인사말이 뜸(사용방법은 버튼을 누를 때만)
+   - 이미 쓰던 PC(설정·기록 파일이 있음)는 업데이트해도 저절로 뜨지 않음
+   - 창이 실제로 뜬 뒤에 '봤음'을 greeting.json에 적으므로, 뜨기 전에 꺼지면 다음에 다시 띄움
 
 v4.10 변경 사항
 44) 사용방법 창
@@ -211,9 +217,9 @@ except Exception:
     HEIF_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.10"
+APP_VERSION = "v4.11"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v4.10_guide"
+MANIFEST_VERSION = "standalone_v4.11_first_guide"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -3069,6 +3075,20 @@ def save_greeting_state(**changes) -> None:
         pass  # 저장이 안 돼도 인사와 정리는 그대로
 
 
+def needs_first_guide() -> bool:
+    """설치하고 처음 켠 것인지. 프로그램이 기록 파일을 만들기 전에(창을 만들기 전에) 불러야 함."""
+    try:
+        state = load_greeting_state()
+        if "guide_shown" not in state:
+            used = any(os.path.exists(os.path.join(app_base_dir(), name)) for name in
+                       (GREETING_FILE, FEEDBACK_PROFILE_FILE, FEEDBACK_OUTBOX_FILE, HISTORY_FILE, SETTINGS_FILE))
+            save_greeting_state(guide_shown=used)
+            return not used
+        return state["guide_shown"] is False
+    except Exception:
+        return False
+
+
 class GreetingIcon(tk.Canvas):
     """해·구름·비·눈·달 그림."""
 
@@ -3549,6 +3569,17 @@ class PhotoVideoClassifierApp:
                 "video_per_folder": 1, "theme": "black" if self.theme_var.get() == "black" else "white"}
 
     # ---------------------------------------------------------------- 시작 인사말
+    def start_popup(self, first_time: bool) -> None:
+        """처음 켰으면 사용방법, 그다음부터는 인사말."""
+        if first_time:
+            try:
+                self.open_guide()
+                save_greeting_state(guide_shown=True)
+                return
+            except Exception:
+                self.close_guide()
+        self.start_greeting()
+
     def start_greeting(self) -> None:
         """날씨를 잠깐 기다렸다가 인사말 창을 띄움. 실패해도 프로그램에는 영향 없음."""
         try:
@@ -3890,9 +3921,10 @@ def main() -> None:
             ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AIFactory.PhotoVideoClassifier")  # 작업 표시줄에 앱 아이콘
         except Exception:
             pass
+    first_time = needs_first_guide()
     root = create_root()
     app = PhotoVideoClassifierApp(root)
-    root.after(200, app.start_greeting)
+    root.after(200, lambda: app.start_popup(first_time))
     root.mainloop()
 
 
