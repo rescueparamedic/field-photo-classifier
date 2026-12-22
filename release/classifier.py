@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.4 Polish (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v4.5 Shortcut (현장 사진 분류기)
+
+v4.5 변경 사항
+39) 바탕화면 바로가기
+   - 설치 파일(exe)로 처음 실행하면 exe를 사용자 폴더(%LOCALAPPDATA%/FieldPhotoClassifier)에 복사하고
+     바탕화면에 '현장 사진 분류기' 아이콘을 한 번 만들어 줌(다운로드 폴더를 정리해도 아이콘이 깨지지 않게)
+   - 사용자가 아이콘을 지우면 자동으로 다시 만들지 않음. 설정의 [바탕화면에 만들기]로 언제든 다시 만들 수 있음
+   - 이미 같은 이름의 다른 바로가기(예: 관리자용)가 있으면 덮어쓰지 않음. 관리자 PC·파이썬 실행에서는 자동 생성 안 함
+   - 실패해도 프로그램은 평소대로 켜짐
 
 v4.4 변경 사항 (기능은 v4.3 그대로, 화면 다듬기)
 38) 도형을 부드럽게: 버튼·카드·원·아이콘을 4배로 그려 줄이는 방식(안티앨리어싱)으로 계단 모양 제거
@@ -158,9 +166,9 @@ except Exception:
     PIL_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.4"
+APP_VERSION = "v4.5"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v4.4_polish"
+MANIFEST_VERSION = "standalone_v4.5_shortcut"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -2067,6 +2075,129 @@ def is_admin() -> bool:
     return feedback_profile().get("admin") is True
 
 
+
+# ------------------------------------------------------------------ 바탕화면 바로가기 (v4.5)
+SHORTCUT_TITLE = "현장 사진 분류기"
+INSTALLED_EXE_NAME = "FieldPhotoClassifier.exe"
+
+
+def launcher_exe() -> str:
+    """이 프로그램을 켠 설치 파일(exe) 위치. 파이썬으로 직접 켠 경우(관리자 PC)는 빈 값."""
+    override = os.environ.get("PVC_LAUNCHER_EXE", "").strip()  # 테스트용
+    if override:
+        return override
+    if getattr(sys, "frozen", False) and sys.platform.startswith("win"):
+        return sys.executable
+    return ""
+
+
+def desktop_dir() -> str:
+    override = os.environ.get("PVC_DESKTOP_DIR", "").strip()  # 테스트용
+    if override:
+        return override
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0 and buf.value:  # 실제 바탕화면(OneDrive로 옮겨진 경우 포함)
+            return buf.value
+    except Exception:
+        pass
+    return os.path.join(os.path.expanduser("~"), "Desktop")
+
+
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)) or os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def install_exe_copy(src: str) -> str:
+    """exe를 사용자 폴더에 복사(새 설치 파일이면 교체)하고 바로가기가 가리킬 경로를 돌려줌."""
+    target = os.path.join(app_base_dir(), INSTALLED_EXE_NAME)
+    if _same_file(src, target):
+        return target
+    try:
+        if os.path.isfile(target):
+            a, b = os.stat(src), os.stat(target)
+            if a.st_mtime <= b.st_mtime:  # 다운로드 폴더에 남은 예전 설치 파일로 켜도 새것을 덮어쓰지 않음
+                return target
+        tmp = target + ".new"
+        shutil.copy2(src, tmp)
+        os.replace(tmp, target)
+        return target
+    except Exception:
+        return target if os.path.isfile(target) else src
+
+
+def _powershell(script: str, env_extra: Dict[str, str]) -> str:
+    env = dict(os.environ, **env_extra)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env,
+                          capture_output=True, timeout=30, creationflags=flags)
+    return done.stdout.decode("utf-8", "replace").strip()
+
+
+def shortcut_target(lnk: str) -> str:
+    try:
+        return _powershell("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                           "(New-Object -ComObject WScript.Shell).CreateShortcut($env:PVC_LNK).TargetPath", {"PVC_LNK": lnk})
+    except Exception:
+        return ""
+
+
+def write_shortcut(lnk: str, target: str) -> bool:
+    script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PVC_LNK);"
+              "$s.TargetPath=$env:PVC_TGT;$s.WorkingDirectory=(Split-Path $env:PVC_TGT);"
+              "$s.IconLocation=$env:PVC_TGT+',0';$s.Description=$env:PVC_DESC;$s.Save()")
+    try:
+        if os.path.isfile(lnk):
+            os.remove(lnk)
+        _powershell(script, {"PVC_LNK": lnk, "PVC_TGT": target, "PVC_DESC": SHORTCUT_TITLE})
+    except Exception:
+        return False
+    return os.path.isfile(lnk)
+
+
+def make_desktop_shortcut(auto: bool = False) -> str:
+    """바탕화면 바로가기 만들기. 결과: made / exists / no_exe / failed.
+    auto=True(처음 실행): 같은 이름이 이미 있으면 건드리지 않음.
+    버튼: 우리 exe를 가리키거나 깨진 바로가기는 새로 고치고, 다른 프로그램(관리자용 등)을 가리키면 이름을 달리해 만듦."""
+    exe = launcher_exe()
+    if not exe or not os.path.isfile(exe):
+        return "no_exe"
+    target = install_exe_copy(exe)
+    desktop = desktop_dir()
+    lnk = os.path.join(desktop, SHORTCUT_TITLE + ".lnk")
+    if os.path.isfile(lnk):
+        if auto:
+            return "exists"
+        current = shortcut_target(lnk)
+        ours = bool(current) and (_same_file(current, target) or os.path.basename(current).lower() == INSTALLED_EXE_NAME.lower())
+        if current and os.path.isfile(current) and not ours:
+            lnk = os.path.join(desktop, SHORTCUT_TITLE + " (자동 업데이트).lnk")
+    try:
+        os.makedirs(desktop, exist_ok=True)
+    except Exception:
+        pass
+    return "made" if write_shortcut(lnk, target) else "failed"
+
+
+def auto_shortcut_once() -> str:
+    """설치 파일로 처음 켰을 때 한 번만 바로가기를 만듦. 이미 했거나 관리자 PC면 건너뜀."""
+    exe = launcher_exe()
+    if not exe or is_admin():
+        return "skip"
+    profile = feedback_profile()
+    if profile.get("shortcut_auto_done"):
+        install_exe_copy(exe)  # 새 설치 파일로 켰다면 바로가기가 가리키는 exe도 새것으로
+        return "skip"
+    result = make_desktop_shortcut(auto=True)
+    if result in ("made", "exists"):
+        save_feedback_profile(shortcut_auto_done=True)
+    return result
+
+
 def _outbox_path() -> str:
     return os.path.join(app_base_dir(), FEEDBACK_OUTBOX_FILE)
 
@@ -2164,6 +2295,8 @@ class PhotoVideoClassifierApp:
         self.spinner: Optional[Spinner] = None
         self.theme_var.trace_add("write", self._preview_theme)
         threading.Thread(target=flush_outbox, daemon=True).start()  # 지난번에 못 보낸 개선 요청 다시 보내기
+        threading.Thread(target=auto_shortcut_once, daemon=True).start()  # 설치 파일 첫 실행: 바탕화면 아이콘
+        self._shortcut_status = ""
         if DND_AVAILABLE:
             try:
                 self.root.drop_target_register(DND_FILES)
@@ -2446,6 +2579,34 @@ class PhotoVideoClassifierApp:
                           bg=T["soft"], fg=T["fg"], insertbackground=T["fg"], relief="flat", highlightthickness=0)
         prefix.pack(side="right", padx=(0, 6))
         Segmented(row("화면 색"), T, self.theme_var, [("화이트", "white"), ("블랙", "black")]).pack(side="right")
+        self.shortcut_link = None
+        if launcher_exe():
+            labels = {"": "바탕화면에 만들기", "working": "만드는 중…", "made": "만들었어요 ✓", "failed": "만들지 못했어요"}
+            self.shortcut_link = self._link(row("바로가기"), labels.get(self._shortcut_status, labels[""]), self.create_shortcut_now, 10)
+            self.shortcut_link.pack(side="right", padx=(0, 6))
+
+    def create_shortcut_now(self) -> None:
+        """설정의 [바탕화면에 만들기]."""
+        if self._shortcut_status == "working":
+            return
+        self._shortcut_status = "working"
+        box: Dict[str, str] = {}
+
+        def work():
+            box["result"] = make_desktop_shortcut(auto=False)
+
+        def poll():
+            if "result" not in box:
+                self.root.after(100, poll)
+                return
+            self._shortcut_status = "made" if box["result"] == "made" else "failed"
+            if self.view == "settings":
+                self.render()
+
+        threading.Thread(target=work, daemon=True).start()
+        if self.view == "settings":
+            self.render()
+        self.root.after(100, poll)
 
 
     # ---------------------------------------------------------------- 설정

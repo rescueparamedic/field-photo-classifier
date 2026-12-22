@@ -135,6 +135,18 @@ class UpdaterTests(unittest.TestCase):
         up.ensure_bundled()
         self.assertEqual(up.installed_info()["version"], "4.4")
 
+    def test_new_installer_refreshes_icon_even_if_version_is_same(self):
+        publish(self.web, "4.2", code("4.2"))
+        icon = os.path.join(self.tmp, "data", "assets", "app_icon.ico")
+        src = os.path.join(self.tmp, "bundle", "assets")
+        os.makedirs(src)
+        for content in (b"old", b"new"):
+            with open(os.path.join(src, "app_icon.ico"), "wb") as fh:
+                fh.write(content)
+            up.main()
+            with open(icon, "rb") as fh:
+                self.assertEqual(fh.read(), content)
+
     def test_make_release_from_newest_program(self):
         out = os.path.join(self.tmp, "rel")
         meta = make_release.make_release("시험", 1, ROOT, out)

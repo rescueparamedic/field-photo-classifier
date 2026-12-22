@@ -1,0 +1,2849 @@
+# -*- coding: utf-8 -*-
+"""
+사진/영상 자동 분류기 Standalone v4.5 Shortcut (현장 사진 분류기)
+
+v4.5 변경 사항
+39) 바탕화면 바로가기
+   - 설치 파일(exe)로 처음 실행하면 exe를 사용자 폴더(%LOCALAPPDATA%/FieldPhotoClassifier)에 복사하고
+     바탕화면에 '현장 사진 분류기' 아이콘을 한 번 만들어 줌(다운로드 폴더를 정리해도 아이콘이 깨지지 않게)
+   - 사용자가 아이콘을 지우면 자동으로 다시 만들지 않음. 설정의 [바탕화면에 만들기]로 언제든 다시 만들 수 있음
+   - 이미 같은 이름의 다른 바로가기(예: 관리자용)가 있으면 덮어쓰지 않음. 관리자 PC·파이썬 실행에서는 자동 생성 안 함
+   - 실패해도 프로그램은 평소대로 켜짐
+
+v4.4 변경 사항 (기능은 v4.3 그대로, 화면 다듬기)
+38) 도형을 부드럽게: 버튼·카드·원·아이콘을 4배로 그려 줄이는 방식(안티앨리어싱)으로 계단 모양 제거
+   - 모든 화면을 같은 규칙으로: 내용은 가운데, 주 버튼은 아래(높이 52), 좌우 여백 24, 모서리 14
+   - 위쪽 중복 제목 제거, 설정 아이콘을 가는 '조절 막대'로, 링크는 밑줄 없는 글자 버튼
+   - 끝 화면: 진한 초록 원 대신 옅은 초록 원 + 가는 체크
+   - 준비 화면: 폴더 표시 + 현장 이름을 가운데, '20개 폴더 · 원본은 그대로' 알약 버튼 + 아래 [나누기]
+   - 설정: 하나의 둥근 판 안에 줄 단위로 정리, 폴더 수는 −/+ 원형 버튼
+   - 블랙 화면일 때 창 제목 표시줄도 어둡게
+
+v4.3 변경 사항
+37) 개선 요청 창: 첫 화면 아래 '개선 요청' → 내용(+이름 선택) 적고 [보내기] → 대표 구글 시트에 한 줄 추가
+   - 인터넷이 없거나 보내기에 실패하면 PC에 보관했다가 다음에 프로그램을 켤 때 자동으로 다시 보냄
+   - 보내는 것: 요청 글, 이름(선택), 프로그램 버전, 보낸 시각, 무작위 PC 번호(같은 PC 구분용). 사진·파일·경로는 보내지 않음
+   - 관리자 PC(feedback_profile.json에 "admin": true)에만 '요청 모아보기' 버튼이 보임 → 구글 시트 열기
+
+v4.2 변경 사항
+36) 여러 사람용 설치 프로그램(자동 업데이트 런처)에서 실행될 수 있게 함
+   - 런처가 환경변수 PVC_DATA_DIR로 사용자별 데이터 폴더를 알려 주면 설정·되돌리기 기록·아이콘을 그곳에 저장
+     (업데이트로 프로그램 파일이 바뀌어도 설정·기록은 그대로). 지정이 없으면 예전처럼 프로그램 파일 옆
+   - 설정 화면 아래에 지금 버전 표시
+
+v4.1 변경 사항
+35) 첫 화면 아래 작은 '되돌리기' 버튼
+   - 정리할 때마다 그 작업의 복구 기록(json) 위치를 프로그램 폴더의 undo_history.json에 남김
+   - 프로그램을 다시 켜도 '되돌리기'를 누르면 기록을 읽어 와 최근 작업 목록을 보여 주고, 고른 작업을 원래대로 되돌림
+   - 목록에 없는 예전 작업(v3.x 등)은 '기록 파일 직접 고르기'로 classification_manifest_*.json을 골라 되돌림
+
+v4.0 변경 사항 (분류 엔진·안전 기능은 v3.9 그대로)
+34) 화면을 '버튼 하나'로 단순화: 폴더 놓기 → [나누기] → 정리하는 중(회전 모션) → 끝
+   - 숫자·표·진행 과정은 보이지 않음. 끝나면 결과 폴더를 자동으로 엶
+   - 설정(폴더 수, 원본 그대로/옮기기, 영상 넣는 방식, 폴더 이름, 화면 색)은 톱니바퀴를 눌렀을 때만 보임
+   - 화면 색: 화이트 / 블랙 (설정에서 선택, 저장됨)
+   - 이미 정리된 폴더를 놓으면 '결과 폴더 열기 / 되돌리기', 끊긴 작업이 있으면 바로 되돌리기 제안
+   - 앱 아이콘(assets/app_icon.ico) 적용
+
+v3.9 변경 사항 (복사/이동·작업 기록·원상복구 등 안전 기능은 그대로)
+32) '연사 자동 추천'을 따로 두지 않고 '번호 순환'에 합침 (화면의 방식 선택 카드 제거)
+   - 사진 폴더 개수(N)는 사용자가 정함. 앵글(연사 1회)마다 흔들린 컷을 빼고 폴더 1..N에 1장씩 돌아가며 배정
+   - 흔들린 컷 빼고 남은 장수가 N보다 적은 앵글은 앞 폴더부터 남은 장수만큼만 배정(뒤 폴더는 그 앵글 없음)
+   - 흔들린 컷·남는 컷은 '00. 예비(제외컷)'에 보관(삭제 안 함)
+   - 연사 파일명이 아닌 사진: 번호가 있으면 예전 번호 순환, 촬영시각 파일명(YYYYMMDD_HHMMSS) 단일 사진은 시간순으로 돌아가며 배정
+33) 영상: 작업 전 / 작업 후 자동 구분 후 폴더마다 작업 전 1개 + 작업 후 1개
+   - 영상 내용으로는 신뢰할 수 있게 구분할 수 없어 촬영 시각으로 구분
+     (파일명 시각 → 영상 내부 생성 시각(mp4/mov) → 파일 수정 시각 순으로 읽음)
+   - 영상 사이에 큰 시간 간격(30분 이상, 현장 전체 시간의 25% 이상)이 있으면 그 앞=작업 전, 뒤=작업 후
+   - 간격이 없으면 사진까지 포함한 현장 시간의 앞쪽 절반=작업 전, 뒤쪽 절반=작업 후
+   - 폴더 수보다 많은 영상은 '00. 예비(제외컷)'에 보관
+   - '폴더 당 영상 수' 설정 삭제
+
+v3.8 추가 사항 (v3.7 엔진·안전 기능은 그대로)
+31) 화면을 '1 폴더 넣기 → 2 나누는 방식 → 3 시작' 단계 안내형으로 교체
+   - 폴더 선택 버튼 추가(드래그 앤 드롭이 안 될 때 대안), 폴더별 사진/영상/연사 수 미리보기, 폴더 개별 제거
+   - 자주 안 바꾸는 설정(복사/이동, 영상, 폴더 이름, 폴더 수)은 '세부 설정'에 접어 둠
+   - 진행률 막대와 결과 요약을 창 안에 표시, 오류가 있을 때만 팝업, 폴더 1개 성공 시 결과 폴더 자동 열기
+
+v3.7 기록
+
+v3.7 추가 사항 (v3.6 기능은 모두 유지)
+29) 사진 배분 방식 선택 추가: '번호 순환(기존)' / '연사 자동 추천'
+   - 연사 자동 추천: 갤럭시 연사 파일명(YYYYMMDD_HHMMSS_NNN)으로 연사 1회를 묶음
+   - 연사마다 흔들린 컷(같은 연사 선명도 중간값의 85% 미만)을 제외
+   - 남은 컷 수가 가장 적은 연사를 기준으로 세트 수를 자동 추천(분류 전 확인창에서 변경 가능)
+   - 연사 안에서 시간상 고르게 골라 세트마다 1장씩 배치, 세트 안 같은 연사 중복 없음
+   - 제외/남는 컷은 삭제하지 않고 '00. 예비(제외컷)' 폴더에 보관, manifest로 원상복구 가능
+   - 저장된 기본값이 없으면 기존과 같은 '번호 순환' 방식으로 동작
+30) S1 안전성
+   - 저장된 기본값이 없으면 처리 방식 기본은 '복사'(저장된 '이동'은 그대로 사용), 이동 실행 시 1회 확인
+   - 설정 파일을 프로그램 폴더에 저장(기존 실행 위치 설정도 읽음), JSON은 임시파일→교체 방식으로 저장
+   - 작업 기록(classification_journal_*.jsonl): 파일마다 시작/완료를 기록, 중간 종료 시 이 기록으로 원상복구
+   - 끝나지 않은 작업 기록이 있는 폴더는 다시 분류하지 않고 원상복구를 먼저 안내
+   - 원상복구 보호: 현장 폴더 밖 경로·분류 후 수정된 복사본·원본이 없는 복사본은 지우지 않고 보존
+   - 분류 중 '분류 시작' 중복 실행 방지, 실패 폴더 이름·사유 표시
+
+이전 버전 기록 (v3.4~v3.6)
+
+수정 반영 사항
+1) 드래그 박스 중심 UI로 단순화
+   - 기존 보조 추가/초기화/선택 버튼 제거
+   - 드래그한 폴더는 같은 박스 안에 바로 표시
+2) 별도 폴더 목록 창/목록 영역 제거
+   - 분류 대상은 드래그 박스 안에서만 확인
+3) 사전 확인 화면 삭제
+   - 핵심 액션은 분류 시작/원상복구/결과 열기로 정리
+4) 사진/영상 폴더명 입력 항목을 분류 옵션 박스 내부로 통합
+5) Bento Grid UI 적용
+   - 큰 드롭존, 카드형 옵션, 낮은 시각 노이즈
+6) 진행 상태/결과 로그 화면 제거
+   - 분류 완료 시 팝업으로 간략 결과 표시
+7) 영상 미분리 시 폴더 당 영상 수 기준으로 사진 폴더에 순차 배분
+8) 생성 예시 문구 삭제 및 Bento Grid UI 정리
+9) 영상 미분리 시 영상 폴더명 입력 비활성화
+10) 선택 항목 말풍선 도움말 및 반응형 설명 문구 보강
+11) 드래그 박스 내 직접 붙여넣기 안내 문구 제거
+12) 드래그 박스 직접 입력 비활성화 및 드롭 전용 처리
+13) 말풍선 도움말을 항목 위쪽에 표시하도록 위치 보정
+14) 초기 화면 안에 주요 항목이 보이도록 레이아웃 압축
+15) 드롭존 우측 상태 배지 제거
+16) 창 크기 축소 시 전체 화면 세로 스크롤 지원
+17) 권장 시작 화면 780x980 적용 및 스크롤바 필요 시에만 표시
+18) v3.4 기준 Rounded Blue Soft UI 적용 - 모든 주요 카드/버튼/입력 항목 둥근 모서리, 파스텔 블루 톤, 첨부 이미지형 드롭존
+19) 상단 Hero 영역 높이 축소 및 분류옵션/작업실행 카드 내부 항목 잘림 방지
+20) 분류옵션 카드 높이/행간/스크롤 기준을 보정해 모든 항목이 잘리지 않도록 개선
+21) 분류 완료 후 현장 폴더명에 분류완료 표시, 원상복구 후 표시 삭제
+22) 분류 시작 버튼을 그린 계열 성공 액션 색상으로 변경
+23) 사진폴더 내 영상 분류 시 1번 폴더부터 지정 수량만큼 순차 배분되도록 영상 처리 순서 보정
+24) 말풍선 도움말을 밝은 배경/진한 글씨 조합으로 변경해 가독성 개선
+25) 사진폴더 내 영상 분류 시 실패/스킵 파일 때문에 배분 번호가 밀리지 않도록 성공 배치 기준 카운터로 수정
+26) 분류옵션 기본값 저장 버튼 추가 및 초기화 시 저장된 기본값으로 복원
+27) 분류옵션 하단 설명 문구가 잘리지 않도록 카드 높이/문구 줄바꿈/하단 여백 보정
+28) v3.5 Footer 추가 후 시작 화면에서 분류옵션 하단이 잘리지 않도록 기본 시작 화면을 820x1090으로 확대
+
+EXE 빌드 예시
+pyinstaller --onefile --windowed --name PhotoVideoClassifier photo_video_classifier_v2_modern.py
+
+선택 설치: 실제 윈도우 탐색기 드래그 앤 드롭을 쓰려면
+pip install tkinterdnd2
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import queue
+import statistics
+import struct
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, asdict
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
+
+import tkinter as tk
+from tkinter import filedialog, messagebox, simpledialog, ttk
+
+try:
+    from tkinterdnd2 import DND_FILES, TkinterDnD  # type: ignore
+    DND_AVAILABLE = True
+except Exception:
+    DND_FILES = None
+    TkinterDnD = None
+    DND_AVAILABLE = False
+
+try:
+    from PIL import Image, ImageFilter, ImageStat  # type: ignore
+    PIL_AVAILABLE = True
+except Exception:
+    Image = ImageFilter = ImageStat = None  # type: ignore
+    PIL_AVAILABLE = False
+
+APP_NAME = "사진/영상 자동 분류기"
+APP_VERSION = "v4.5"
+APP_FOOTER_VERSION = "Version 4.4"
+MANIFEST_VERSION = "standalone_v4.5_shortcut"
+
+DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
+DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
+DISTRIBUTION_SMART = "smart"     # v3.9: 번호 순환 + 흔들린 컷 제외 + 앵글별 1장 + 영상 작업 전/후
+VIDEO_BEFORE = "before"
+VIDEO_AFTER = "after"
+VIDEO_UNKNOWN = "unknown"
+VIDEO_GROUP_LABEL = {VIDEO_BEFORE: "작업 전", VIDEO_AFTER: "작업 후", VIDEO_UNKNOWN: "구분 안 됨"}
+VIDEO_SPLIT_GAP_MINUTES = 30     # 영상 사이 간격이 이 값 이상이고
+VIDEO_SPLIT_GAP_SHARE = 0.25     # 현장 전체 촬영 시간의 이 비율 이상이면 작업 전/후 경계로 봄
+TIMESTAMP_NAME_RE = re.compile(r"^(?:VID_|IMG_|PXL_)?(\d{8})_(\d{6})")
+DEFAULT_RESERVE_FOLDER_NAME = "00. 예비(제외컷)"
+AUTO_BLUR_RATIO = 0.85           # 같은 연사 선명도 중간값 대비 이 비율 미만이면 흔들린 컷
+AUTO_MIN_BURST_FOR_RECOMMEND = 5 # 이보다 짧은 연사는 세트 수 추천 계산에서 제외
+BURST_NAME_RE = re.compile(r"^(?P<date>\d{8})_(?P<time>\d{6})_(?P<frame>\d{3})$")
+WINDOW_TITLE = f"{APP_NAME} {APP_VERSION}"
+
+PHOTO_EXTS = {".jpg", ".jpeg", ".png", ".heic", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
+VIDEO_EXTS = {".mp4", ".mov", ".avi", ".mkv", ".wmv", ".m4v", ".3gp", ".webm"}
+
+DEFAULT_PHOTO_PREFIX = "사진_"
+DEFAULT_VIDEO_FOLDER_NAME = "0. 영상"
+MANIFEST_PREFIX = "classification_manifest"
+BATCH_MANIFEST_PREFIX = "classification_batch_manifest"
+JOURNAL_PREFIX = "classification_journal"
+SETTINGS_FILE = "photo_video_classifier_settings.json"
+COMPLETED_MARKER_TEXT = "분류완료"
+COMPLETED_MARKER_SUFFIX = f" ({COMPLETED_MARKER_TEXT})"
+
+
+@dataclass
+class ClassificationOptions:
+    folder_count: int = 30
+    copy_mode: bool = True
+    separate_video: bool = True
+    photo_prefix: str = DEFAULT_PHOTO_PREFIX
+    video_folder_name: str = DEFAULT_VIDEO_FOLDER_NAME
+    video_per_folder: int = 1
+    distribution_mode: str = DISTRIBUTION_SERIAL
+    reserve_folder_name: str = DEFAULT_RESERVE_FOLDER_NAME
+    auto_set_count: int = 0  # 연사 자동 추천에서 확정한 세트 수. 0이면 추천값 사용
+    # video_per_folder: v3.9 '번호 순환(smart)'에서는 쓰지 않음(작업 전 1 + 작업 후 1 고정). 예전 방식 호환용으로만 남김
+
+
+@dataclass
+class ClassificationResult:
+    source_folder: str
+    output_folder: str
+    photo_count: int = 0
+    video_count: int = 0
+    skip_count: int = 0
+    no_serial_count: int = 0
+    error_count: int = 0
+    first_photo_set: str = ""
+    manifest_path: str = ""
+    error_samples: Optional[List[str]] = None
+    distribution_mode: str = DISTRIBUTION_SERIAL
+    set_count: int = 0
+    recommended_set_count: int = 0
+    burst_count: int = 0
+    reserve_count: int = 0
+    blur_excluded_count: int = 0
+    shortage_count: int = 0
+    full_set_count: int = 0          # 모든 앵글이 1장씩 다 들어간 폴더 수(1번부터)
+    video_before_count: int = 0
+    video_after_count: int = 0
+    video_unknown_count: int = 0
+    video_reserve_count: int = 0
+    video_split_reason: str = ""
+
+    def as_dict(self) -> Dict[str, object]:
+        data = asdict(self)
+        data["error_samples"] = self.error_samples or []
+        return data
+
+
+def safe_folder_name(value: str, fallback: str) -> str:
+    """윈도우 폴더명에 사용할 수 없는 문자를 제거합니다."""
+    text = str(value or "").strip()
+    text = re.sub(r"[\\/:*?\"<>|]", "_", text)
+    text = text.strip(" .")
+    return text or fallback
+
+
+def app_base_dir() -> str:
+    """설정·기록을 둘 폴더. 자동 업데이트 런처가 PVC_DATA_DIR을 주면 그 폴더(사용자별),
+    아니면 프로그램 파일(.py 또는 .exe)이 있는 폴더."""
+    data_dir = os.environ.get("PVC_DATA_DIR", "").strip()
+    if data_dir and os.path.isdir(data_dir):
+        return data_dir
+    if getattr(sys, "frozen", False):
+        return os.path.dirname(os.path.abspath(sys.executable))
+    return os.path.dirname(os.path.abspath(__file__))
+
+
+def settings_path() -> str:
+    return os.path.join(app_base_dir(), SETTINGS_FILE)
+
+
+def atomic_write_json(path: str, payload: object) -> None:
+    """임시 파일에 쓴 뒤 교체합니다. 쓰는 도중 꺼져도 기존 파일이 깨지지 않습니다."""
+    tmp_path = f"{path}.tmp"
+    with open(tmp_path, "w", encoding="utf-8") as f:
+        json.dump(payload, f, ensure_ascii=False, indent=2)
+        f.flush()
+        try:
+            os.fsync(f.fileno())
+        except Exception:
+            pass
+    os.replace(tmp_path, path)
+
+
+def load_settings() -> Dict[str, object]:
+    # 새 위치(프로그램 폴더) 우선, 없으면 v3.6까지 쓰던 '실행 위치' 설정 파일을 읽습니다.
+    for candidate in (settings_path(), SETTINGS_FILE):
+        try:
+            if os.path.exists(candidate):
+                with open(candidate, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                if isinstance(data, dict):
+                    return data
+        except Exception:
+            continue
+    return {}
+
+
+def save_settings(settings: Dict[str, object]) -> None:
+    atomic_write_json(settings_path(), settings)
+
+
+def as_bool(value, default: bool = True) -> bool:
+    """설정 파일의 bool/string 값을 안전하게 Boolean으로 변환합니다."""
+    if isinstance(value, bool):
+        return value
+    text = str(value if value is not None else "").strip().lower()
+    if text in {"true", "1", "yes", "y", "on", "사용", "예", "분리"}:
+        return True
+    if text in {"false", "0", "no", "n", "off", "미사용", "아니오", "미분리"}:
+        return False
+    return default
+
+
+def normalize_default_settings(settings: Dict[str, object]) -> Dict[str, object]:
+    """프로그램 기본 옵션 설정값을 검증 가능한 형태로 정규화합니다."""
+    settings = settings if isinstance(settings, dict) else {}
+
+    def positive_int(key: str, default: int) -> int:
+        try:
+            value = int(str(settings.get(key, default)).strip())
+            return value if value >= 1 else default
+        except Exception:
+            return default
+
+    # v3.7 S1: 저장된 값이 없으면 원본을 보존하는 '복사'가 기본입니다. 저장된 '이동'은 그대로 존중합니다.
+    mode = str(settings.get("mode", "copy") or "copy").strip().lower()
+    if mode not in {"move", "copy"}:
+        mode = "copy"
+
+    separate_video = as_bool(settings.get("separate_video", True), True)
+
+    distribution_mode = str(settings.get("distribution_mode", DISTRIBUTION_SERIAL) or DISTRIBUTION_SERIAL).strip().lower()
+    if distribution_mode not in {DISTRIBUTION_SERIAL, DISTRIBUTION_AUTO, DISTRIBUTION_SMART}:
+        distribution_mode = DISTRIBUTION_SERIAL
+
+    return {
+        "distribution_mode": distribution_mode,
+        "folder_count": positive_int("folder_count", 30),
+        "mode": mode,
+        "separate_video": separate_video,
+        "photo_prefix": safe_folder_name(str(settings.get("photo_prefix", DEFAULT_PHOTO_PREFIX)), DEFAULT_PHOTO_PREFIX),
+        "video_folder_name": safe_folder_name(str(settings.get("video_folder_name", DEFAULT_VIDEO_FOLDER_NAME)), DEFAULT_VIDEO_FOLDER_NAME),
+        "video_per_folder": positive_int("video_per_folder", 1),
+        "theme": "black" if str(settings.get("theme", "white")).strip().lower() == "black" else "white",
+    }
+
+
+def extract_serial_number(filename: str) -> Optional[int]:
+    """파일명에서 마지막 숫자 묶음을 일련번호로 사용합니다."""
+    name, _ = os.path.splitext(str(filename or ""))
+    numbers = re.findall(r"\d+", name)
+    if not numbers:
+        return None
+    try:
+        return int(numbers[-1])
+    except Exception:
+        return None
+
+
+def get_unique_path(target_path: str) -> str:
+    """같은 이름의 파일이 이미 있으면 _1, _2를 붙여 덮어쓰기를 방지합니다."""
+    target_path = str(target_path)
+    if not os.path.exists(target_path):
+        return target_path
+    folder = os.path.dirname(target_path)
+    name, ext = os.path.splitext(os.path.basename(target_path))
+    count = 1
+    while True:
+        new_path = os.path.join(folder, f"{name}_{count}{ext}")
+        if not os.path.exists(new_path):
+            return new_path
+        count += 1
+
+def has_completed_marker(folder_path: str) -> bool:
+    """폴더명 끝에 분류완료 표시가 있는지 확인합니다."""
+    name = os.path.basename(str(folder_path or "").rstrip(os.sep))
+    return name.endswith(COMPLETED_MARKER_SUFFIX) or name.endswith(COMPLETED_MARKER_TEXT)
+
+
+def build_completed_folder_path(folder_path: str) -> str:
+    """분류 완료 후 표시할 폴더 경로를 만듭니다. 이미 표시되어 있으면 원본 경로를 유지합니다."""
+    folder_path = os.path.normpath(str(folder_path or ""))
+    if not folder_path or has_completed_marker(folder_path):
+        return folder_path
+    parent = os.path.dirname(folder_path)
+    name = os.path.basename(folder_path)
+    return os.path.join(parent, f"{name}{COMPLETED_MARKER_SUFFIX}")
+
+
+def replace_path_prefix(value: str, old_root: str, new_root: str) -> str:
+    """manifest 내부 경로를 폴더명 변경 후의 새 경로로 안전하게 치환합니다."""
+    value = str(value or "")
+    if not value:
+        return value
+    old_root = os.path.normpath(str(old_root or ""))
+    new_root = os.path.normpath(str(new_root or ""))
+    try:
+        value_norm = os.path.normpath(value)
+        if os.path.normcase(value_norm) == os.path.normcase(old_root):
+            return new_root
+        if os.path.commonpath([value_norm, old_root]) == old_root:
+            rel = os.path.relpath(value_norm, old_root)
+            return os.path.join(new_root, rel)
+    except Exception:
+        pass
+    return value
+
+
+def rewrite_manifest_paths_after_folder_rename(manifest_path: str, old_root: str, new_root: str) -> str:
+    """폴더명에 분류완료를 표시한 뒤 복구 기록의 경로도 새 폴더명 기준으로 보정합니다."""
+    manifest_path = str(manifest_path or "")
+    if not manifest_path:
+        return manifest_path
+    new_manifest_path = replace_path_prefix(manifest_path, old_root, new_root)
+    read_manifest_path = manifest_path if os.path.exists(manifest_path) else new_manifest_path
+    if not os.path.exists(read_manifest_path):
+        return new_manifest_path
+    with open(read_manifest_path, "r", encoding="utf-8") as f:
+        payload = json.load(f)
+    if isinstance(payload, dict):
+        for key in ["source_folder", "output_folder"]:
+            if key in payload:
+                payload[key] = replace_path_prefix(str(payload.get(key, "")), old_root, new_root)
+        payload["completed_marker"] = {
+            "text": COMPLETED_MARKER_TEXT,
+            "original_folder": os.path.normpath(old_root),
+            "completed_folder": os.path.normpath(new_root),
+            "applied_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+        }
+        payload["created_dirs"] = [replace_path_prefix(x, old_root, new_root) for x in payload.get("created_dirs", []) or []]
+        for item in payload.get("items", []) or []:
+            if isinstance(item, dict):
+                item["source"] = replace_path_prefix(str(item.get("source", "")), old_root, new_root)
+                item["target"] = replace_path_prefix(str(item.get("target", "")), old_root, new_root)
+    os.makedirs(os.path.dirname(new_manifest_path), exist_ok=True)
+    if os.path.normcase(os.path.normpath(new_manifest_path)) != os.path.normcase(os.path.normpath(read_manifest_path)):
+        try:
+            os.replace(read_manifest_path, new_manifest_path)
+        except Exception:
+            pass
+    atomic_write_json(new_manifest_path, payload)
+    return new_manifest_path
+
+
+def mark_classification_result_completed(result: ClassificationResult) -> ClassificationResult:
+    """분류가 끝난 현장 폴더명에 '분류완료'를 표시하고 결과/manifest 경로를 동기화합니다."""
+    old_root = os.path.normpath(str(result.source_folder or ""))
+    if not old_root or not os.path.isdir(old_root) or has_completed_marker(old_root):
+        return result
+    new_root = build_completed_folder_path(old_root)
+    if os.path.exists(new_root):
+        new_root = get_unique_path(new_root)
+    try:
+        os.rename(old_root, new_root)
+    except Exception:
+        return result
+    if result.manifest_path:
+        result.manifest_path = rewrite_manifest_paths_after_folder_rename(result.manifest_path, old_root, new_root)
+    result.source_folder = replace_path_prefix(result.source_folder, old_root, new_root)
+    result.output_folder = replace_path_prefix(result.output_folder, old_root, new_root)
+    result.first_photo_set = replace_path_prefix(result.first_photo_set, old_root, new_root)
+    return result
+
+
+def unmark_completed_folder(folder_path: str, original_folder: str = "") -> str:
+    """원상복구 후 폴더명에서 '분류완료' 표시를 제거합니다."""
+    folder_path = os.path.normpath(str(folder_path or ""))
+    if not folder_path or not os.path.isdir(folder_path):
+        return folder_path
+    if original_folder:
+        target = os.path.normpath(str(original_folder))
+    else:
+        parent = os.path.dirname(folder_path)
+        name = os.path.basename(folder_path)
+        if name.endswith(COMPLETED_MARKER_SUFFIX):
+            clean_name = name[: -len(COMPLETED_MARKER_SUFFIX)]
+        elif name.endswith(COMPLETED_MARKER_TEXT):
+            clean_name = name[: -len(COMPLETED_MARKER_TEXT)].rstrip(" _-()")
+        else:
+            return folder_path
+        target = os.path.join(parent, clean_name)
+    if os.path.normcase(folder_path) == os.path.normcase(target):
+        return folder_path
+    if os.path.exists(target):
+        target = get_unique_path(target)
+    try:
+        os.rename(folder_path, target)
+        return target
+    except Exception:
+        return folder_path
+
+
+
+def normalize_target_folder(folder_path: str, photo_prefix: str = DEFAULT_PHOTO_PREFIX, video_folder_name: str = DEFAULT_VIDEO_FOLDER_NAME) -> str:
+    """사진_01 또는 0. 영상 같은 결과 하위폴더가 들어오면 부모 현장 폴더로 보정합니다."""
+    path = str(folder_path or "").strip().strip('"').rstrip(os.sep)
+    if not path:
+        return ""
+    if os.path.isfile(path):
+        path = os.path.dirname(path)
+    if not os.path.isdir(path):
+        return ""
+
+    name = os.path.basename(path)
+    escaped_prefix = re.escape(photo_prefix)
+    is_photo_output = bool(re.match(rf"^{escaped_prefix}\d{{2,4}}$", name))
+    is_video_output = name == video_folder_name
+    is_reserve_output = name == DEFAULT_RESERVE_FOLDER_NAME
+    if is_photo_output or is_video_output or is_reserve_output:
+        parent = os.path.dirname(path)
+        if parent and os.path.isdir(parent):
+            path = parent
+    return os.path.normpath(path)
+
+
+def is_subpath(child_path: str, parent_path: str) -> bool:
+    try:
+        child = os.path.normcase(os.path.normpath(str(child_path or "")))
+        parent = os.path.normcase(os.path.normpath(str(parent_path or "")))
+        if not child or not parent or child == parent:
+            return False
+        return os.path.commonpath([child, parent]) == parent
+    except Exception:
+        return False
+
+
+def sanitize_target_folders(
+    folders: Iterable[str],
+    photo_prefix: str = DEFAULT_PHOTO_PREFIX,
+    video_folder_name: str = DEFAULT_VIDEO_FOLDER_NAME,
+) -> Dict[str, object]:
+    cleaned: List[str] = []
+    skipped = 0
+    adjusted = 0
+    for raw in folders or []:
+        before = str(raw or "").strip()
+        path = normalize_target_folder(before, photo_prefix, video_folder_name)
+        if not path:
+            skipped += 1
+            continue
+        try:
+            if before and os.path.normcase(os.path.normpath(before.rstrip(os.sep))) != os.path.normcase(os.path.normpath(path)):
+                adjusted += 1
+        except Exception:
+            pass
+        if any(is_subpath(path, existing) for existing in cleaned):
+            skipped += 1
+            continue
+        old_len = len(cleaned)
+        cleaned = [existing for existing in cleaned if not is_subpath(existing, path)]
+        skipped += old_len - len(cleaned)
+        norm = os.path.normcase(os.path.normpath(path))
+        if norm in {os.path.normcase(os.path.normpath(x)) for x in cleaned}:
+            skipped += 1
+            continue
+        cleaned.append(path)
+    return {"folders": cleaned, "skipped": skipped, "adjusted": adjusted}
+
+
+# ---------------------------------------------------------------------------
+# v3.7 연사 자동 추천 배분
+# ---------------------------------------------------------------------------
+
+def parse_burst_name(filename: str) -> Optional[Tuple[str, int]]:
+    """갤럭시 연사 파일명(YYYYMMDD_HHMMSS_NNN)에서 (연사 키, 프레임 번호)를 읽습니다."""
+    name, _ = os.path.splitext(os.path.basename(str(filename or "")))
+    match = BURST_NAME_RE.match(name)
+    if not match:
+        return None
+    return f"{match.group('date')}_{match.group('time')}", int(match.group("frame"))
+
+
+def measure_sharpness(path: str) -> Optional[float]:
+    """축소 디코딩한 흑백 이미지의 경계 성분 분산(클수록 선명). 읽을 수 없으면 None."""
+    if not PIL_AVAILABLE:
+        return None
+    try:
+        with Image.open(path) as im:  # type: ignore[union-attr]
+            try:
+                im.draft("L", (400, 400))  # JPEG는 1/2~1/8 크기로 빠르게 디코딩
+            except Exception:
+                pass
+            gray = im.convert("L")
+        if max(gray.size) > 800:
+            gray.thumbnail((800, 800))
+        return float(ImageStat.Stat(gray.filter(ImageFilter.FIND_EDGES)).var[0])  # type: ignore[union-attr]
+    except Exception:
+        return None
+
+
+@dataclass
+class AutoSetAnalysis:
+    source_folder: str
+    bursts: Dict[str, List[Dict[str, object]]]
+    non_burst: List[Tuple[str, str]]
+    blur_ratio: float = AUTO_BLUR_RATIO
+    recommended_set_count: int = 0
+
+    def usable(self, key: str) -> List[Dict[str, object]]:
+        return usable_burst_frames(self.bursts.get(key, []), self.blur_ratio)
+
+    def summary_lines(self) -> List[str]:
+        lengths = [len(v) for v in self.bursts.values()]
+        usable = [len(self.usable(k)) for k in self.bursts]
+        lines = [f"연사 {len(self.bursts)}회 · 연사 사진 {sum(lengths)}장"]
+        if lengths:
+            lines.append(f"연사 길이 {min(lengths)}~{max(lengths)}장 · 흔들린 컷 제외 후 {min(usable)}~{max(usable)}장")
+        if self.non_burst:
+            lines.append(f"연사 파일명이 아닌 사진 {len(self.non_burst)}장 → 예비 폴더")
+        return lines
+
+
+def usable_burst_frames(frames: List[Dict[str, object]], blur_ratio: float = AUTO_BLUR_RATIO) -> List[Dict[str, object]]:
+    """같은 연사 선명도 중간값 대비 blur_ratio 미만인 컷을 뺀 목록(프레임 순서 유지)."""
+    values = [float(f["sharpness"]) for f in frames if f.get("sharpness") is not None]
+    if len(values) < 3:
+        return list(frames)
+    threshold = statistics.median(values) * float(blur_ratio)
+    return [f for f in frames if f.get("sharpness") is None or float(f["sharpness"]) >= threshold]
+
+
+def recommend_set_count(analysis: AutoSetAnalysis) -> int:
+    """흔들린 컷을 뺀 뒤 가장 짧은 연사 길이 = 모든 세트가 모든 연사를 1장씩 가질 수 있는 최대 세트 수."""
+    usable_lengths = [len(analysis.usable(k)) for k in analysis.bursts]
+    long_enough = [n for n in usable_lengths if n >= AUTO_MIN_BURST_FOR_RECOMMEND]
+    if long_enough:
+        return min(long_enough)
+    return max(usable_lengths) if usable_lengths else 0
+
+
+def analyze_auto_sets(
+    source_folder: str,
+    photo_files: Optional[List[Tuple[str, str]]] = None,
+    sharpness_fn: Callable[[str], Optional[float]] = measure_sharpness,
+    blur_ratio: float = AUTO_BLUR_RATIO,
+    max_workers: Optional[int] = None,
+) -> AutoSetAnalysis:
+    """폴더 바로 아래 사진을 연사별로 묶고 선명도를 계산해 추천 세트 수를 구합니다. 파일은 변경하지 않습니다."""
+    source_folder = str(source_folder or "").strip()
+    if photo_files is None:
+        photo_files = []
+        for filename in sorted(os.listdir(source_folder)):
+            path = os.path.join(source_folder, filename)
+            if os.path.isfile(path) and os.path.splitext(filename)[1].lower() in PHOTO_EXTS:
+                photo_files.append((filename, path))
+    bursts: Dict[str, List[Dict[str, object]]] = {}
+    non_burst: List[Tuple[str, str]] = []
+    for filename, path in photo_files:
+        parsed = parse_burst_name(filename)
+        if parsed is None:
+            non_burst.append((filename, path))
+            continue
+        key, frame = parsed
+        bursts.setdefault(key, []).append({"filename": filename, "path": path, "frame": frame, "sharpness": None})
+    all_frames = [f for frames in bursts.values() for f in frames]
+    workers = max_workers or min(8, (os.cpu_count() or 2))
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        scores = list(pool.map(lambda f: sharpness_fn(str(f["path"])), all_frames))
+    for frame, score in zip(all_frames, scores):
+        frame["sharpness"] = score
+    for key in bursts:
+        bursts[key].sort(key=lambda f: (int(f["frame"]), str(f["filename"]).lower()))
+    ordered = dict(sorted(bursts.items(), key=lambda kv: kv[0]))
+    analysis = AutoSetAnalysis(source_folder=source_folder, bursts=ordered, non_burst=non_burst, blur_ratio=blur_ratio)
+    analysis.recommended_set_count = recommend_set_count(analysis)
+    return analysis
+
+
+def build_auto_set_plan(analysis: AutoSetAnalysis, set_count: int) -> Dict[str, object]:
+    """연사마다 사용 가능 컷을 시간상 고르게 골라 세트 1..N에 1장씩 배치하는 계획을 만듭니다."""
+    set_count = int(set_count)
+    if set_count < 1:
+        raise ValueError("세트 수는 1 이상이어야 합니다.")
+    entries: List[Dict[str, object]] = []
+    shortage = 0
+    blur_excluded = 0
+    for key, frames in analysis.bursts.items():
+        usable = analysis.usable(key)
+        usable_ids = {id(f) for f in usable}
+        chosen: Dict[int, int] = {}  # id(frame) -> set number
+        count = len(usable)
+        if count >= set_count:
+            for i in range(set_count):
+                idx = (count - 1) // 2 if set_count == 1 else int(i * (count - 1) / (set_count - 1) + 0.5)
+                chosen[id(usable[idx])] = i + 1
+        else:
+            for i, frame in enumerate(usable):
+                chosen[id(frame)] = i + 1
+            shortage += set_count - count
+        for frame in frames:
+            fid = id(frame)
+            if fid in chosen:
+                entries.append({"filename": frame["filename"], "path": frame["path"], "set": chosen[fid], "reason": "set", "burst": key})
+            else:
+                reason = "blur" if fid not in usable_ids else "extra"
+                if reason == "blur":
+                    blur_excluded += 1
+                entries.append({"filename": frame["filename"], "path": frame["path"], "set": None, "reason": reason, "burst": key})
+    for filename, path in analysis.non_burst:
+        entries.append({"filename": filename, "path": path, "set": None, "reason": "not_burst", "burst": ""})
+    return {"entries": entries, "shortage": shortage, "blur_excluded": blur_excluded, "set_count": set_count}
+
+
+def time_from_name(filename: str) -> Optional[datetime]:
+    """파일명 앞쪽 YYYYMMDD_HHMMSS(갤럭시 등)를 촬영 시각으로 읽습니다."""
+    name = os.path.splitext(os.path.basename(str(filename or "")))[0]
+    match = TIMESTAMP_NAME_RE.match(name)
+    if not match:
+        return None
+    try:
+        return datetime.strptime(match.group(1) + match.group(2), "%Y%m%d%H%M%S")
+    except ValueError:
+        return None
+
+
+def mp4_creation_time(path: str) -> Optional[datetime]:
+    """mp4/mov 안의 mvhd 생성 시각(UTC)을 PC 현지 시각으로 읽습니다. 영상 본문은 읽지 않고 상자 머리만 건너뜁니다."""
+    try:
+        with open(path, "rb") as fh:
+            total = os.fstat(fh.fileno()).st_size
+
+            def find(start: int, end: int, want: bytes):
+                pos = start
+                while pos + 8 <= end:
+                    fh.seek(pos)
+                    head = fh.read(8)
+                    if len(head) < 8:
+                        return None
+                    size, kind = struct.unpack(">I4s", head)
+                    header = 8
+                    if size == 1:
+                        size = struct.unpack(">Q", fh.read(8))[0]
+                        header = 16
+                    elif size == 0:
+                        size = end - pos
+                    if size < header:
+                        return None
+                    if kind == want:
+                        return pos + header, pos + size
+                    pos += size
+                return None
+
+            moov = find(0, total, b"moov")
+            mvhd = find(moov[0], moov[1], b"mvhd") if moov else None
+            if not mvhd:
+                return None
+            fh.seek(mvhd[0])
+            version = fh.read(4)[0]
+            raw = fh.read(8 if version == 1 else 4)
+            seconds = struct.unpack(">Q" if version == 1 else ">I", raw)[0]
+        if seconds <= 0:
+            return None
+        utc = datetime(1904, 1, 1, tzinfo=timezone.utc) + timedelta(seconds=seconds)
+        if utc.year < 2000:
+            return None
+        return utc.astimezone().replace(tzinfo=None)
+    except Exception:
+        return None
+
+
+def media_time(path: str) -> Tuple[Optional[datetime], str]:
+    """촬영 시각과 근거: 파일명 → 영상 내부 시각 → 파일 수정 시각."""
+    found = time_from_name(path)
+    if found is not None:
+        return found, "파일명"
+    if os.path.splitext(path)[1].lower() in {".mp4", ".mov", ".m4v", ".3gp"}:
+        found = mp4_creation_time(path)
+        if found is not None:
+            return found, "영상 내부 시각"
+    try:
+        return datetime.fromtimestamp(os.path.getmtime(path)), "파일 수정 시각"
+    except Exception:
+        return None, ""
+
+
+def split_videos_before_after(videos: List[Tuple[str, str, datetime]], photo_times: Iterable[datetime]) -> Dict[str, object]:
+    """영상을 촬영 시각으로 작업 전/후로 나눕니다. videos=(파일명, 경로, 시각). 파일은 건드리지 않습니다."""
+    items = sorted(videos, key=lambda v: (v[2], str(v[0]).lower()))
+    out: Dict[str, object] = {VIDEO_BEFORE: [], VIDEO_AFTER: [], VIDEO_UNKNOWN: [], "method": "none", "reason": ""}
+    if not items:
+        return out
+    timeline = [t for t in photo_times if t is not None] + [v[2] for v in items]
+    start, end = min(timeline), max(timeline)
+    span = end - start
+    min_gap = max(timedelta(minutes=VIDEO_SPLIT_GAP_MINUTES), span * VIDEO_SPLIT_GAP_SHARE)
+    fmt = lambda t: t.strftime("%H:%M")  # noqa: E731
+    if len(items) >= 2:
+        gap, idx = max((items[i + 1][2] - items[i][2], i) for i in range(len(items) - 1))
+        if gap >= min_gap:
+            out[VIDEO_BEFORE] = items[: idx + 1]
+            out[VIDEO_AFTER] = items[idx + 1:]
+            out["method"] = "gap"
+            out["reason"] = (f"{fmt(items[idx][2])}까지 = 작업 전, {fmt(items[idx + 1][2])}부터 = 작업 후 "
+                             f"(영상 사이 {int(gap.total_seconds() // 60)}분 간격)")
+            return out
+    if span < timedelta(minutes=VIDEO_SPLIT_GAP_MINUTES):
+        out[VIDEO_UNKNOWN] = items
+        out["method"] = "unknown"
+        out["reason"] = "현장 전체 촬영 시간이 짧아 작업 전/후를 구분하지 못함 → 시간 순서대로 1개씩"
+        return out
+    first, last = items[0][2], items[-1][2]
+    center = first + (last - first) / 2
+    middle = start + span / 2
+    group = VIDEO_AFTER if center >= middle else VIDEO_BEFORE
+    out[group] = items
+    out["method"] = "timeline"
+    when = fmt(first) if fmt(first) == fmt(last) else f"{fmt(first)}~{fmt(last)}"
+    out["reason"] = (f"영상이 모두 {when} 촬영 · 현장 {fmt(start)}~{fmt(end)} 중 "
+                     f"{'뒤쪽' if group == VIDEO_AFTER else '앞쪽'} → 모두 {VIDEO_GROUP_LABEL[group]}")
+    return out
+
+
+def analysis_matches(analysis: Optional["AutoSetAnalysis"], source_folder: str, photo_names: Iterable[str]) -> bool:
+    """미리 해 둔 분석이 지금 폴더 내용과 같은지(파일이 바뀌었으면 다시 분석)."""
+    if analysis is None:
+        return False
+    if os.path.normcase(os.path.normpath(analysis.source_folder)) != os.path.normcase(os.path.normpath(source_folder)):
+        return False
+    known = {str(f["filename"]) for frames in analysis.bursts.values() for f in frames} | {n for n, _p in analysis.non_burst}
+    return known == set(photo_names)
+
+
+def build_smart_plan(analysis: "AutoSetAnalysis", folder_count: int) -> Dict[str, object]:
+    """v3.9 번호 순환: 앵글(연사)마다 흔들린 컷을 빼고 폴더 1..N에 1장씩, 모자라면 앞 폴더부터 있는 만큼만."""
+    folder_count = int(folder_count)
+    if folder_count < 1:
+        raise ValueError("사진 폴더 개수는 1 이상이어야 합니다.")
+    plan = build_auto_set_plan(analysis, folder_count) if analysis.bursts else {
+        "entries": [], "shortage": 0, "blur_excluded": 0, "set_count": folder_count}
+    entries = [e for e in plan["entries"] if e.get("reason") != "not_burst"]  # type: ignore[union-attr]
+    singles: List[Tuple[datetime, str, str]] = []
+    no_serial: List[str] = []
+    for filename, path in analysis.non_burst:
+        shot = time_from_name(filename)
+        if shot is not None:
+            singles.append((shot, filename, path))
+            continue
+        serial = extract_serial_number(filename)
+        if serial is None:
+            no_serial.append(filename)
+            continue
+        entries.append({"filename": filename, "path": path, "set": ((serial - 1) % folder_count) + 1, "reason": "serial", "burst": ""})
+    singles.sort(key=lambda s: (s[0], s[1].lower()))
+    for i, (_shot, filename, path) in enumerate(singles):
+        entries.append({"filename": filename, "path": path, "set": (i % folder_count) + 1, "reason": "single", "burst": ""})
+    usable_lengths = [len(analysis.usable(k)) for k in analysis.bursts]
+    plan["entries"] = entries
+    plan["no_serial"] = no_serial
+    plan["full_set_count"] = min([folder_count] + usable_lengths)
+    return plan
+
+
+class PlacementJournal:
+    """파일을 옮기기 '전'과 '후'를 한 줄씩 기록합니다(JSON Lines).
+    프로그램이 중간에 꺼져도 이 기록으로 원상복구할 수 있습니다. 정상 종료 시 manifest 저장 후 삭제됩니다."""
+
+    def __init__(self, path: str, header: Dict[str, object]):
+        self.path = path
+        self._file = open(path, "a", encoding="utf-8")
+        self._since_sync = 0
+        self.write({"op": "header", **header}, sync=True)
+
+    def write(self, record: Dict[str, object], sync: bool = False) -> None:
+        self._file.write(json.dumps(record, ensure_ascii=False) + "\n")
+        self._file.flush()
+        self._since_sync += 1
+        if sync or self._since_sync >= 25:
+            try:
+                os.fsync(self._file.fileno())
+            except Exception:
+                pass
+            self._since_sync = 0
+
+    def close(self, delete: bool) -> None:
+        try:
+            try:
+                os.fsync(self._file.fileno())
+            except Exception:
+                pass
+            self._file.close()
+        finally:
+            if delete:
+                try:
+                    os.remove(self.path)
+                except Exception:
+                    pass
+
+
+def find_unfinished_journals(folder: str) -> List[str]:
+    try:
+        return sorted(
+            os.path.join(folder, name) for name in os.listdir(folder)
+            if name.startswith(JOURNAL_PREFIX) and name.endswith(".jsonl")
+        )
+    except Exception:
+        return []
+
+
+def quick_folder_summary(folder: str) -> Dict[str, object]:
+    """화면 미리보기용: 사진/영상 수, 연사 횟수, 번호 있는 사진 수, 끊긴 작업 기록 여부. 파일 내용은 읽지 않습니다."""
+    photos = videos = numbered = size = 0
+    bursts = set()
+    try:
+        for name in os.listdir(folder):
+            path = os.path.join(folder, name)
+            if not os.path.isfile(path):
+                continue
+            ext = os.path.splitext(name)[1].lower()
+            if ext in PHOTO_EXTS:
+                photos += 1
+                if extract_serial_number(name) is not None:
+                    numbered += 1
+                parsed = parse_burst_name(name)
+                if parsed:
+                    bursts.add(parsed[0])
+            elif ext in VIDEO_EXTS:
+                videos += 1
+            else:
+                continue
+            try:
+                size += os.path.getsize(path)
+            except Exception:
+                pass
+    except Exception:
+        pass
+    return {"photos": photos, "videos": videos, "bursts": len(bursts), "numbered": numbered,
+            "size_mb": round(size / 1_000_000), "unfinished": bool(find_unfinished_journals(folder)),
+            "completed": has_completed_marker(folder)}
+
+
+def classify_photo_video_files_engine(
+    source_folder: str,
+    options: ClassificationOptions,
+    auto_analysis: Optional[AutoSetAnalysis] = None,
+    progress: Optional[Callable[[int, int], None]] = None,
+) -> ClassificationResult:
+    source_folder = str(source_folder or "").strip()
+    if not source_folder or not os.path.isdir(source_folder):
+        raise ValueError("선택한 원본 폴더가 존재하지 않습니다.")
+    if int(options.folder_count or 0) < 1:
+        raise ValueError("사진 분류 폴더 개수는 1개 이상이어야 합니다.")
+    unfinished = find_unfinished_journals(source_folder)
+    if unfinished:
+        raise ValueError(
+            "이 폴더에 중간에 끊긴 이전 분류 기록이 있습니다. 먼저 '원상복구'에서 아래 파일을 선택해 되돌리세요.\n"
+            + os.path.basename(unfinished[-1])
+        )
+
+    photo_prefix = safe_folder_name(options.photo_prefix, DEFAULT_PHOTO_PREFIX)
+    if not photo_prefix.endswith("_") and not photo_prefix.endswith(" "):
+        # 사용자가 '현장사진'처럼 입력해도 현장사진_01 형태가 되도록 보정
+        photo_prefix = f"{photo_prefix}_"
+    video_folder_name = safe_folder_name(options.video_folder_name, DEFAULT_VIDEO_FOLDER_NAME)
+
+    output_folder = source_folder
+    video_folder = os.path.join(output_folder, video_folder_name) if options.separate_video else output_folder
+    video_per_folder = max(1, int(getattr(options, "video_per_folder", 1) or 1))
+    created_dirs: List[str] = []
+    manifest: List[Dict[str, str]] = []
+    result = ClassificationResult(source_folder=source_folder, output_folder=output_folder, error_samples=[])
+
+    run_stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    progress_state = {"done": 0, "total": 0}
+    journal_box: Dict[str, PlacementJournal] = {}
+    mode_text = "copy" if options.copy_mode else "move"
+
+    def journal() -> PlacementJournal:
+        if "j" not in journal_box:
+            journal_box["j"] = PlacementJournal(
+                get_unique_path(os.path.join(output_folder, f"{JOURNAL_PREFIX}_{run_stamp}.jsonl")),
+                {"version": MANIFEST_VERSION, "source_folder": source_folder, "output_folder": output_folder,
+                 "copy_mode": bool(options.copy_mode), "started_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")},
+            )
+        return journal_box["j"]
+
+    def ensure_dir(path: str) -> None:
+        if not os.path.exists(path):
+            journal().write({"op": "mkdir", "path": path}, sync=True)
+            os.makedirs(path, exist_ok=True)
+            created_dirs.append(path)
+        else:
+            os.makedirs(path, exist_ok=True)
+
+    def place(file_path: str, target_path: str, kind: str, extra: Optional[Dict[str, object]] = None) -> None:
+        """기록(시작) → 복사/이동 → 크기·수정시각 기록(완료). 복구 시 내용이 바뀐 결과 파일을 지키는 근거가 됩니다."""
+        item: Dict[str, object] = {"source": file_path, "target": target_path, "type": kind, "mode": mode_text}
+        if extra:
+            item.update(extra)
+        journal().write({"op": "start", **item})
+        try:
+            if options.copy_mode:
+                shutil.copy2(file_path, target_path)
+            else:
+                shutil.move(file_path, target_path)
+        except Exception:
+            raise
+        except BaseException:
+            # 강제 중단: 기록 파일은 남겨 두고(삭제 안 함) 닫습니다. 원상복구에서 이 기록을 사용합니다.
+            journal_box["j"].close(delete=False)
+            raise
+        try:
+            st = os.stat(target_path)
+            item["size"] = int(st.st_size)
+            item["mtime_ns"] = int(st.st_mtime_ns)
+        except Exception:
+            pass
+        journal().write({"op": "done", **item})
+        manifest.append(item)  # type: ignore[arg-type]
+        progress_state["done"] += 1
+        if progress is not None:
+            try:
+                progress(progress_state["done"], progress_state["total"])
+            except Exception:
+                pass
+
+    def sort_key(filename: str):
+        serial = extract_serial_number(filename)
+        return (0 if serial is not None else 1, serial if serial is not None else 10**12, str(filename).lower())
+
+    source_files = []
+    for filename in sorted(os.listdir(source_folder), key=sort_key):
+        file_path = os.path.join(source_folder, filename)
+        if not os.path.isfile(file_path):
+            continue
+        ext = os.path.splitext(filename)[1].lower()
+        source_files.append((filename, file_path, ext))
+
+    photo_files = [(filename, file_path, ext) for filename, file_path, ext in source_files if ext in PHOTO_EXTS]
+    video_files = [(filename, file_path, ext) for filename, file_path, ext in source_files if ext in VIDEO_EXTS]
+    other_files = [(filename, file_path, ext) for filename, file_path, ext in source_files if ext not in PHOTO_EXTS and ext not in VIDEO_EXTS]
+    result.skip_count += len(other_files)
+
+    distribution_mode = str(getattr(options, "distribution_mode", DISTRIBUTION_SERIAL) or DISTRIBUTION_SERIAL)
+    folder_count = int(options.folder_count)
+    auto_plan: Optional[Dict[str, object]] = None
+    auto_summary: Dict[str, object] = {}
+    reserve_folder_name = safe_folder_name(getattr(options, "reserve_folder_name", DEFAULT_RESERVE_FOLDER_NAME), DEFAULT_RESERVE_FOLDER_NAME)
+    smart = distribution_mode == DISTRIBUTION_SMART
+    if smart:
+        # 계획을 먼저 완성한 뒤에만 파일을 옮깁니다. 계획 단계에서 실패하면 파일은 그대로입니다.
+        if not analysis_matches(auto_analysis, source_folder, [f for f, _p, _e in photo_files]):
+            auto_analysis = analyze_auto_sets(source_folder, [(f, p) for f, p, _ in photo_files])
+        auto_plan = build_smart_plan(auto_analysis, folder_count)
+        result.distribution_mode = DISTRIBUTION_SMART
+        result.set_count = folder_count
+        result.recommended_set_count = int(auto_analysis.recommended_set_count)
+        result.burst_count = len(auto_analysis.bursts)
+        result.shortage_count = int(auto_plan["shortage"])
+        result.blur_excluded_count = int(auto_plan["blur_excluded"])
+        result.full_set_count = int(auto_plan["full_set_count"])
+        result.no_serial_count += len(auto_plan["no_serial"])  # type: ignore[arg-type]
+        auto_summary = {
+            "set_count": folder_count,
+            "recommended_set_count": int(auto_analysis.recommended_set_count),
+            "full_set_count": result.full_set_count,
+            "blur_ratio": auto_analysis.blur_ratio,
+            "reserve_folder_name": reserve_folder_name,
+            "shortage_slots": int(auto_plan["shortage"]),
+            "bursts": [
+                {"burst": key, "frames": len(frames), "usable": len(auto_analysis.usable(key))}
+                for key, frames in auto_analysis.bursts.items()
+            ],
+        }
+    elif distribution_mode == DISTRIBUTION_AUTO:
+        # 계획을 먼저 완성한 뒤에만 파일을 옮깁니다. 계획 단계에서 실패하면 파일은 그대로입니다.
+        if auto_analysis is None or os.path.normcase(os.path.normpath(auto_analysis.source_folder)) != os.path.normcase(os.path.normpath(source_folder)):
+            auto_analysis = analyze_auto_sets(source_folder, [(f, p) for f, p, _ in photo_files])
+        if not auto_analysis.bursts:
+            raise ValueError("연사 파일명(예: 20261203_124536_001.jpg) 사진이 없어 자동 추천을 쓸 수 없습니다. '번호 순환' 방식을 선택하세요.")
+        set_count = int(getattr(options, "auto_set_count", 0) or 0) or int(auto_analysis.recommended_set_count)
+        auto_plan = build_auto_set_plan(auto_analysis, set_count)
+        folder_count = set_count
+        result.distribution_mode = DISTRIBUTION_AUTO
+        result.set_count = set_count
+        result.recommended_set_count = int(auto_analysis.recommended_set_count)
+        result.burst_count = len(auto_analysis.bursts)
+        result.shortage_count = int(auto_plan["shortage"])
+        result.blur_excluded_count = int(auto_plan["blur_excluded"])
+        auto_summary = {
+            "set_count": set_count,
+            "recommended_set_count": int(auto_analysis.recommended_set_count),
+            "blur_ratio": auto_analysis.blur_ratio,
+            "reserve_folder_name": reserve_folder_name,
+            "shortage_slots": int(auto_plan["shortage"]),
+            "bursts": [
+                {"burst": key, "frames": len(frames), "usable": len(auto_analysis.usable(key))}
+                for key, frames in auto_analysis.bursts.items()
+            ],
+        }
+    else:
+        result.set_count = folder_count
+
+    if auto_plan is not None:
+        photo_total = len(auto_plan["entries"])  # type: ignore[arg-type]
+    else:
+        photo_total = sum(1 for f, _p, _e in photo_files if extract_serial_number(f) is not None)
+    progress_state["total"] = photo_total + len(video_files)
+
+    if auto_plan is not None:
+        for entry in auto_plan["entries"]:  # type: ignore[index]
+            filename = str(entry["filename"])
+            file_path = str(entry["path"])
+            try:
+                set_no = entry.get("set")
+                if set_no:
+                    target_folder = os.path.join(output_folder, f"{photo_prefix}{int(set_no):02d}")
+                else:
+                    target_folder = os.path.join(output_folder, reserve_folder_name)
+                ensure_dir(target_folder)
+                if set_no and not result.first_photo_set:
+                    result.first_photo_set = target_folder
+                target_path = get_unique_path(os.path.join(target_folder, filename))
+                place(file_path, target_path, "photo", {
+                    "set": int(set_no) if set_no else 0, "reason": str(entry.get("reason", "")), "burst": str(entry.get("burst", "")),
+                })
+                result.photo_count += 1
+                if not set_no:
+                    result.reserve_count += 1
+            except Exception as exc:
+                result.error_count += 1
+                if len(result.error_samples or []) < 10:
+                    result.error_samples.append(f"{filename}: {exc}")
+
+    # 사진과 영상의 배분 기준을 분리합니다.
+    # 영상은 사진 파일 개수/번호와 무관하게 항상 영상 목록의 0번 인덱스부터 계산해
+    # 사진폴더 내 분류 선택 시 사진_01부터 지정 수량만큼 차근차근 들어갑니다.
+    for filename, file_path, _ext in (photo_files if auto_plan is None else []):
+        try:
+            serial = extract_serial_number(filename)
+            if serial is None:
+                result.no_serial_count += 1
+                continue
+            folder_number = ((serial - 1) % int(options.folder_count)) + 1
+            target_folder = os.path.join(output_folder, f"{photo_prefix}{folder_number:02d}")
+            ensure_dir(target_folder)
+            if not result.first_photo_set:
+                result.first_photo_set = target_folder
+            target_path = get_unique_path(os.path.join(target_folder, filename))
+            place(file_path, target_path, "photo")
+            result.photo_count += 1
+        except Exception as exc:
+            result.error_count += 1
+            if len(result.error_samples or []) < 10:
+                result.error_samples.append(f"{filename}: {exc}")
+
+    # 영상 배분은 enumerate 인덱스가 아니라 실제로 배치에 성공한 영상 수를 기준으로 계산합니다.
+    # 이렇게 해야 앞쪽 영상 파일에서 오류가 나거나 스킵되어도 사진_01부터 지정 수량이 채워진 뒤
+    # 사진_02, 사진_03 순서로 넘어갑니다.
+    video_plan: Dict[str, Tuple[Optional[int], str]] = {}
+    if smart:
+        photo_times = [media_time(p)[0] for _f, p, _e in photo_files]
+        timed = []
+        for filename, file_path, _ext in video_files:
+            shot, _source = media_time(file_path)
+            timed.append((filename, file_path, shot or datetime.fromtimestamp(0)))
+        split = split_videos_before_after(timed, [t for t in photo_times if t is not None])
+        result.video_split_reason = str(split["reason"])
+        for group in (VIDEO_BEFORE, VIDEO_AFTER, VIDEO_UNKNOWN):
+            for i, (filename, _path, _shot) in enumerate(split[group]):  # type: ignore[arg-type]
+                video_plan[filename] = ((i + 1) if i < folder_count else None, group)
+        auto_summary["videos"] = {
+            "method": split["method"], "reason": split["reason"],
+            "groups": {g: [v[0] for v in split[g]] for g in (VIDEO_BEFORE, VIDEO_AFTER, VIDEO_UNKNOWN)},  # type: ignore[union-attr]
+        }
+
+    placed_video_index = 0
+    for filename, file_path, _ext in video_files:
+        if smart:
+            try:
+                set_no, group = video_plan.get(filename, (None, VIDEO_UNKNOWN))
+                if options.separate_video:
+                    target_folder = video_folder
+                elif set_no:
+                    target_folder = os.path.join(output_folder, f"{photo_prefix}{int(set_no):02d}")
+                else:
+                    target_folder = os.path.join(output_folder, reserve_folder_name)
+                ensure_dir(target_folder)
+                if set_no and not options.separate_video and not result.first_photo_set:
+                    result.first_photo_set = target_folder
+                target_path = get_unique_path(os.path.join(target_folder, filename))
+                place(file_path, target_path, "video", {"video_group": group, "set": int(set_no or 0)})
+                result.video_count += 1
+                if group == VIDEO_BEFORE:
+                    result.video_before_count += 1
+                elif group == VIDEO_AFTER:
+                    result.video_after_count += 1
+                else:
+                    result.video_unknown_count += 1
+                if not set_no and not options.separate_video:
+                    result.video_reserve_count += 1
+            except Exception as exc:
+                result.error_count += 1
+                if len(result.error_samples or []) < 10:
+                    result.error_samples.append(f"{filename}: {exc}")
+            continue
+        try:
+            if options.separate_video:
+                ensure_dir(video_folder)
+                target_folder = video_folder
+            else:
+                folder_number = ((placed_video_index // video_per_folder) % folder_count) + 1
+                target_folder = os.path.join(output_folder, f"{photo_prefix}{folder_number:02d}")
+                ensure_dir(target_folder)
+                if not result.first_photo_set:
+                    result.first_photo_set = target_folder
+            target_path = get_unique_path(os.path.join(target_folder, filename))
+            place(file_path, target_path, "video")
+            result.video_count += 1
+            if not options.separate_video:
+                placed_video_index += 1
+        except Exception as exc:
+            result.error_count += 1
+            if len(result.error_samples or []) < 10:
+                result.error_samples.append(f"{filename}: {exc}")
+
+    if manifest or created_dirs:
+        payload = {
+            "version": MANIFEST_VERSION,
+            "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+            "source_folder": source_folder,
+            "output_folder": output_folder,
+            "distribution_mode": distribution_mode if auto_plan is not None else DISTRIBUTION_SERIAL,
+            "video_rule": "smart_before_after" if smart else "per_folder_count",
+            "auto_sets": auto_summary,
+            "folder_count": folder_count,
+            "copy_mode": bool(options.copy_mode),
+            "separate_video": bool(options.separate_video),
+            "photo_prefix": photo_prefix,
+            "video_folder_name": video_folder_name,
+            "video_per_folder": video_per_folder,
+            "created_dirs": created_dirs,
+            "items": manifest,
+        }
+        manifest_path = os.path.join(output_folder, f"{MANIFEST_PREFIX}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
+        try:
+            atomic_write_json(manifest_path, payload)
+        except BaseException:
+            if "j" in journal_box:
+                journal_box["j"].close(delete=False)
+            raise
+        result.manifest_path = manifest_path
+    if "j" in journal_box:
+        # manifest가 안전하게 저장된 뒤에만 작업 기록을 지웁니다.
+        journal_box["j"].close(delete=bool(result.manifest_path))
+    return result
+
+
+def load_journal_as_payload(journal_path: str) -> Dict[str, object]:
+    """중간에 끊긴 작업 기록(.jsonl)을 manifest와 같은 형태로 바꿉니다.
+    '시작'만 있고 '완료'가 없는 항목도 포함합니다(실제 파일 상태로 다시 판단)."""
+    header: Dict[str, object] = {}
+    created_dirs: List[str] = []
+    done: List[Dict[str, object]] = []
+    pending: Dict[str, Dict[str, object]] = {}
+    with open(journal_path, "r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                record = json.loads(line)
+            except Exception:
+                continue  # 마지막 줄이 쓰다 만 상태일 수 있음
+            op = record.pop("op", "")
+            if op == "header":
+                header = record
+            elif op == "mkdir":
+                created_dirs.append(str(record.get("path", "")))
+            elif op == "start":
+                pending[str(record.get("target", ""))] = record
+            elif op == "done":
+                pending.pop(str(record.get("target", "")), None)
+                done.append(record)
+    items = done + [dict(v, unconfirmed=True) for v in pending.values()]
+    return {
+        "source_folder": header.get("source_folder", ""),
+        "output_folder": header.get("output_folder", ""),
+        "created_dirs": created_dirs,
+        "items": items,
+        "from_journal": True,
+    }
+
+
+def _is_inside(path: str, roots: List[str]) -> bool:
+    if not roots:
+        return True
+    try:
+        real = os.path.normcase(os.path.realpath(path))
+        for root in roots:
+            root_real = os.path.normcase(os.path.realpath(root))
+            if os.path.commonpath([real, root_real]) == root_real:
+                return True
+    except Exception:
+        return False
+    return False
+
+
+def _copy_result_unchanged(item: Dict[str, object], target: str, source: str) -> bool:
+    """복사 결과가 분류 직후 그대로인지 확인합니다. 바뀌었으면 지우지 않습니다."""
+    try:
+        st = os.stat(target)
+        if "size" in item and "mtime_ns" in item:
+            return int(st.st_size) == int(item["size"]) and int(st.st_mtime_ns) == int(item["mtime_ns"])
+        return int(st.st_size) == int(os.stat(source).st_size)  # v3.6 이전 기록: 원본과 크기 비교
+    except Exception:
+        return False
+
+
+def restore_photo_video_classification_engine(manifest_path: str) -> Dict[str, object]:
+    manifest_path = str(manifest_path or "").strip()
+    if not manifest_path or not os.path.exists(manifest_path):
+        raise ValueError("복구 기록 manifest 파일이 존재하지 않습니다.")
+    if manifest_path.lower().endswith(".jsonl"):
+        result = _restore_payload(load_journal_as_payload(manifest_path))
+        if int(result.get("error_count", 0) or 0) == 0:
+            try:
+                os.replace(manifest_path, get_unique_path(manifest_path + ".restored"))
+            except Exception:
+                pass
+        return result
+    with open(manifest_path, "r", encoding="utf-8") as f:
+        raw = json.load(f)
+
+    if isinstance(raw, dict) and raw.get("batch_manifests"):
+        total = {"deleted_count": 0, "restored_count": 0, "missing_count": 0, "error_count": 0, "unmarked_count": 0,
+                 "protected_count": 0, "error_samples": [], "protected_samples": []}
+        for child_manifest in reversed(raw.get("batch_manifests") or []):
+            if not child_manifest or not os.path.exists(child_manifest):
+                total["missing_count"] += 1
+                continue
+            child_result = restore_photo_video_classification_engine(child_manifest)
+            for key in ["deleted_count", "restored_count", "missing_count", "error_count", "unmarked_count", "protected_count"]:
+                total[key] += int(child_result.get(key, 0) or 0)
+            total["error_samples"].extend(child_result.get("error_samples", [])[:5])
+            total["protected_samples"].extend(child_result.get("protected_samples", [])[:5])
+        return total
+
+    payload = raw if isinstance(raw, dict) else {"items": raw or [], "created_dirs": []}
+    return _restore_payload(payload)
+
+
+def _restore_payload(payload: Dict[str, object]) -> Dict[str, object]:
+    deleted_count = restored_count = missing_count = error_count = protected_count = 0
+    error_samples: List[str] = []
+    protected_samples: List[str] = []
+    roots = [str(x) for x in {payload.get("source_folder"), payload.get("output_folder")} if x]
+
+    def protect(target: str, reason: str) -> None:
+        nonlocal protected_count
+        protected_count += 1
+        if len(protected_samples) < 10:
+            protected_samples.append(f"{os.path.basename(target)}: {reason}")
+
+    for item in reversed(payload.get("items", []) or []):  # type: ignore[union-attr]
+        source = str(item.get("source", "") or "")
+        target = str(item.get("target", "") or "")
+        mode = str(item.get("mode", "copy") or "copy")
+        try:
+            if not target or not os.path.exists(target):
+                missing_count += 1
+                continue
+            if not _is_inside(target, roots) or not _is_inside(source, roots):
+                protect(target, "기록된 현장 폴더 밖의 경로라 건드리지 않음")
+                continue
+            if source and os.path.normcase(os.path.abspath(source)) == os.path.normcase(os.path.abspath(target)):
+                protect(target, "원본과 같은 경로")
+                continue
+            if mode == "copy":
+                if not os.path.exists(source):
+                    protect(target, "원본이 없어 복사본을 보존")
+                elif not _copy_result_unchanged(item, target, source):
+                    protect(target, "분류 후 수정된 파일이라 보존")
+                else:
+                    os.remove(target)
+                    deleted_count += 1
+            else:
+                if item.get("unconfirmed") and os.path.exists(source):
+                    # 이동이 시작만 되고 끝나지 않은 항목: 원본이 그대로 있으면 대상은 건드리지 않음
+                    protect(target, "이동 완료가 확인되지 않아 보존")
+                    continue
+                os.makedirs(os.path.dirname(source), exist_ok=True)
+                shutil.move(target, get_unique_path(source))
+                restored_count += 1
+        except Exception as exc:
+            error_count += 1
+            if len(error_samples) < 10:
+                error_samples.append(f"{target}: {exc}")
+
+    for created in reversed(payload.get("created_dirs", []) or []):  # type: ignore[union-attr]
+        try:
+            if os.path.isdir(created) and _is_inside(created, roots) and not os.listdir(created):
+                os.rmdir(created)
+        except Exception:
+            pass
+    unmarked_count = 0
+    try:
+        marker = payload.get("completed_marker", {}) if isinstance(payload, dict) else {}
+        completed_folder = str(marker.get("completed_folder", "") or payload.get("source_folder", "") or payload.get("output_folder", ""))
+        original_folder = str(marker.get("original_folder", "") or "")
+        before = os.path.normpath(completed_folder) if completed_folder else ""
+        after = unmark_completed_folder(before, original_folder) if before else before
+        if before and after and os.path.normcase(before) != os.path.normcase(after):
+            unmarked_count = 1
+    except Exception:
+        pass
+    return {
+        "deleted_count": deleted_count,
+        "restored_count": restored_count,
+        "missing_count": missing_count,
+        "error_count": error_count,
+        "unmarked_count": unmarked_count,
+        "protected_count": protected_count,
+        "error_samples": error_samples,
+        "protected_samples": protected_samples,
+    }
+
+
+
+
+def parse_dropped_paths(raw: str) -> List[str]:
+    """드롭/붙여넣기된 경로 문자열을 폴더 목록으로 변환합니다."""
+    text = str(raw or "").strip()
+    if not text:
+        return []
+    matches = re.findall(r"\{([^{}]+)\}", text)
+    if matches:
+        paths = matches
+        rest = re.sub(r"\{[^{}]+\}", "\n", text)
+        paths.extend([x.strip().strip('"') for x in rest.splitlines() if x.strip()])
+        return paths
+    if "\n" in text:
+        return [x.strip().strip('"') for x in text.splitlines() if x.strip()]
+    if ";" in text:
+        return [x.strip().strip('"') for x in text.split(";") if x.strip()]
+    return [text.strip('"')]
+
+
+def open_path_in_explorer(path: str) -> None:
+    path = str(path or "").strip()
+    if not path:
+        return
+    if not os.path.exists(path):
+        path = os.path.dirname(path)
+    if not path or not os.path.exists(path):
+        return
+    try:
+        if sys.platform.startswith("win"):
+            os.startfile(path)  # type: ignore[attr-defined]
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", path])
+        else:
+            subprocess.Popen(["xdg-open", path])
+    except Exception as exc:
+        messagebox.showerror("열기 실패", str(exc))
+
+
+import tkinter.font as tkfont
+
+THEMES = {
+    "white": {"bg": "#FFFFFF", "fg": "#141414", "muted": "#6E6E73", "faint": "#A6A6AB", "line": "#E6E6E2",
+              "soft": "#F4F4F2", "soft_hover": "#ECECE9", "track": "#E8E8E5", "pill": "#FFFFFF", "pill_line": "#DEDEDA",
+              "btn": "#141414", "btn_fg": "#FFFFFF", "btn_hover": "#303032", "btn_off": "#D6D6D2",
+              "ok": "#1E9E57", "ok_tint": "#E5F5EC", "warn": "#C57A00", "warn_tint": "#FCF0DB"},
+    "black": {"bg": "#0F0F10", "fg": "#F2F2F2", "muted": "#A1A1A6", "faint": "#6A6A6F", "line": "#2A2A2D",
+              "soft": "#1A1A1C", "soft_hover": "#242427", "track": "#2A2A2D", "pill": "#3A3A3D", "pill_line": "#3A3A3D",
+              "btn": "#F2F2F2", "btn_fg": "#0F0F10", "btn_hover": "#D8D8D8", "btn_off": "#38383B",
+              "ok": "#3DCC7A", "ok_tint": "#16301F", "warn": "#F0B23E", "warn_tint": "#33270F"},
+}
+UI_FONT = "맑은 고딕"
+PAD = 24          # 창 좌우 여백
+BTN_H = 52        # 주 버튼 높이(모든 화면 공통)
+RADIUS = 14       # 버튼·카드 모서리
+
+
+def app_icon_path() -> str:
+    return os.path.join(app_base_dir(), "assets", "app_icon.ico")
+
+
+APP_ICON_PATH = app_icon_path()
+SPINNER_MIN_SECONDS = 1.2  # 너무 빨리 끝나도 '정리하는 중' 모션이 잠깐은 보이도록
+
+
+def round_rect(canvas: tk.Canvas, x1, y1, x2, y2, r, **kw):
+    """(Pillow가 없을 때만 쓰는) 계단 모양이 생기는 기본 둥근 사각형."""
+    r = max(0, min(r, (x2 - x1) / 2, (y2 - y1) / 2))
+    pts = [x1 + r, y1, x2 - r, y1, x2, y1, x2, y1 + r, x2, y2 - r, x2, y2, x2 - r, y2, x1 + r, y2,
+           x1, y2, x1, y2 - r, x1, y1 + r, x1, y1]
+    return canvas.create_polygon(pts, smooth=True, splinesteps=24, **kw)
+
+
+# ---------------------------------------------------------------- 부드러운 그림(안티앨리어싱)
+# 도형을 4배 크기로 그린 뒤 줄여서 가장자리를 매끈하게 만듭니다. Pillow가 없으면 기본 그림으로 대신합니다.
+try:
+    from PIL import ImageDraw as _ImageDraw, ImageTk as _ImageTk  # type: ignore
+    AA_AVAILABLE = PIL_AVAILABLE
+except Exception:
+    _ImageDraw = _ImageTk = None  # type: ignore
+    AA_AVAILABLE = False
+_SS = 4
+
+
+def _rgb(color: str) -> Tuple[int, int, int]:
+    color = color.lstrip("#")
+    return int(color[0:2], 16), int(color[2:4], 16), int(color[4:6], 16)
+
+
+def aa_photo(widget: tk.Misc, w: int, h: int, bg: str, paint, key=None):
+    """paint(draw, s)로 그린 그림을 매끈하게 줄인 PhotoImage. key가 있으면 창마다 한 번만 그림."""
+    w, h = max(1, int(w)), max(1, int(h))
+    cache = None
+    if key is not None:
+        root = widget._root()
+        cache = root.__dict__.setdefault("_aa_cache", {})
+        full = (key, w, h, bg)
+        if full in cache:
+            return cache[full]
+    image = Image.new("RGB", (w * _SS, h * _SS), _rgb(bg))
+    paint(_ImageDraw.Draw(image), _SS)
+    photo = _ImageTk.PhotoImage(image.resize((w, h), Image.LANCZOS), master=widget)
+    if cache is not None:
+        cache[full] = photo
+    return photo
+
+
+def _rr(d, s, box, r, fill=None, outline=None, width=0.0):
+    x1, y1, x2, y2 = box
+    d.rounded_rectangle([x1 * s, y1 * s, x2 * s - 1, y2 * s - 1], radius=r * s, fill=fill, outline=outline,
+                        width=max(0, int(round(width * s))))
+
+
+def _stroke(d, s, points, color, width, round_caps=True):
+    pts = [(x * s, y * s) for x, y in points]
+    d.line(pts, fill=color, width=int(round(width * s)), joint="curve")
+    if round_caps:
+        r = width * s / 2
+        for x, y in (pts[0], pts[-1]):
+            d.ellipse([x - r, y - r, x + r, y + r], fill=color)
+
+
+def paint_icon(d, s, name: str, color: str, size: float) -> None:
+    """선 아이콘: settings(조절 막대), close, folder, check, warn, plus, minus, back."""
+    c, k = size / 2, size / 24
+    w = 1.8 * k
+    if name == "settings":
+        for y, knob in ((8, 15), (16, 9)):
+            _stroke(d, s, [(4 * k, y * k), (20 * k, y * k)], color, w)
+            r = 2.6 * k
+            d.ellipse([(knob * k - r) * s, (y * k - r) * s, (knob * k + r) * s, (y * k + r) * s], fill=color)
+    elif name == "close":
+        _stroke(d, s, [(7 * k, 7 * k), (17 * k, 17 * k)], color, w)
+        _stroke(d, s, [(17 * k, 7 * k), (7 * k, 17 * k)], color, w)
+    elif name in ("plus", "minus"):
+        _stroke(d, s, [(7 * k, c), (17 * k, c)], color, w)
+        if name == "plus":
+            _stroke(d, s, [(c, 7 * k), (c, 17 * k)], color, w)
+    elif name == "chevron":
+        _stroke(d, s, [(10 * k, 7 * k), (15 * k, 12 * k), (10 * k, 17 * k)], color, w)
+    elif name == "folder":
+        _rr(d, s, (3 * k, 5 * k, 11 * k, 10 * k), 1.6 * k, fill=color)
+        _rr(d, s, (3 * k, 7 * k, 21 * k, 19 * k), 2.2 * k, fill=color)
+
+
+class BigButton(tk.Canvas):
+    """둥근 주 버튼(검정/흰색). kind='soft'는 옅은 회색 보조 버튼."""
+
+    def __init__(self, parent, text: str, command, T: Dict[str, str], height: int = BTN_H, size: int = 11, kind: str = "primary"):
+        super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2", takefocus=1)
+        self.text, self.command, self.T, self.size, self.kind = text, command, T, size, kind
+        self._hover = False
+        self.enabled = True
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Enter>", lambda _e: self._set_hover(True))
+        self.bind("<Leave>", lambda _e: self._set_hover(False))
+        self.bind("<Button-1>", lambda _e: self.invoke())
+        self.bind("<Return>", lambda _e: self.invoke())
+        self.bind("<space>", lambda _e: self.invoke())
+
+    def invoke(self):
+        if self.enabled and callable(self.command):
+            self.command()
+
+    def _set_hover(self, flag):
+        self._hover = flag
+        self._draw()
+
+    def _colors(self):
+        T = self.T
+        if self.kind == "soft":
+            return (T["soft_hover"] if self._hover else T["soft"]), T["fg"]
+        if not self.enabled:
+            return T["btn_off"], T["btn_fg"]
+        return (T["btn_hover"] if self._hover else T["btn"]), T["btn_fg"]
+
+    def _draw(self):
+        self.delete("all")
+        w, h = max(10, self.winfo_width()), max(10, self.winfo_height())
+        fill, ink = self._colors()
+        if AA_AVAILABLE:
+            self._img = aa_photo(self, w, h, self.cget("bg"), lambda d, s: _rr(d, s, (0, 0, w, h), RADIUS, fill=fill),
+                                 key=("btn", fill))
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            round_rect(self, 1, 1, w - 1, h - 1, RADIUS, fill=fill, outline="")
+        self.create_text(w / 2, h / 2, text=self.text, fill=ink, font=(UI_FONT, self.size, "bold"))
+
+
+class IconButton(tk.Canvas):
+    """작은 원형 아이콘 버튼(설정·닫기·더하기·빼기). 마우스를 올리면 옅은 원이 생김."""
+
+    def __init__(self, parent, T: Dict[str, str], icon: str, command, size: int = 34, glyph: int = 20, hover_fill: str = ""):
+        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+        self.T, self.icon, self.command, self.size, self.glyph = T, icon, command, size, glyph
+        self.hover_fill = hover_fill or T["soft"]
+        self._hover = False
+        self.bind("<Enter>", lambda _e: self._set(True))
+        self.bind("<Leave>", lambda _e: self._set(False))
+        self.bind("<Button-1>", lambda _e: self.command())
+        self._draw()
+
+    def _set(self, flag):
+        self._hover = flag
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        n, g = self.size, self.glyph
+        color = self.T["fg"] if self._hover else self.T["muted"]
+        bg = self.cget("bg")
+        if AA_AVAILABLE:
+            def paint(d, s):
+                if self._hover:
+                    d.ellipse([0, 0, n * s - 1, n * s - 1], fill=self.hover_fill)
+                off = (n - g) / 2  # 아이콘을 가운데로
+                paint_icon(_OffsetDraw(d, off * s), s, self.icon, color, g)
+            self._img = aa_photo(self, n, n, bg, paint, key=("icon", self.icon, color, self._hover, self.hover_fill, g))
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            text = {"settings": "⚙", "close": "✕", "plus": "+", "minus": "−", "chevron": "›", "folder": "▭"}.get(self.icon, "?")
+            self.create_text(n / 2, n / 2, text=text, fill=color, font=(UI_FONT, 12))
+
+
+class _OffsetDraw:
+    """ImageDraw를 (dx, dy)만큼 옮겨 그리는 얇은 감싸개(아이콘 가운데 맞춤용)."""
+
+    def __init__(self, draw, dx, dy=None):
+        self.d, self.dx, self.dy = draw, dx, dx if dy is None else dy
+
+    def _shift(self, xy):
+        if xy and isinstance(xy[0], (tuple, list)):
+            return [(x + self.dx, y + self.dy) for x, y in xy]
+        out = list(xy)
+        for i in range(0, len(out), 2):
+            out[i] += self.dx
+            out[i + 1] += self.dy
+        return out
+
+    def line(self, xy, **kw):
+        return self.d.line(self._shift(xy), **kw)
+
+    def ellipse(self, xy, **kw):
+        return self.d.ellipse(self._shift(xy), **kw)
+
+    def rounded_rectangle(self, xy, **kw):
+        return self.d.rounded_rectangle(self._shift(xy), **kw)
+
+    def polygon(self, xy, **kw):
+        return self.d.polygon(self._shift(xy), **kw)
+
+
+class Spinner(tk.Canvas):
+    """'정리하는 중' 회전 모션: 옅은 원 위로 끝이 둥근 호가 늘었다 줄며 돌아감."""
+
+    def __init__(self, parent, T: Dict[str, str], size: int = 64):
+        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+        self.T, self.size = T, size
+        self.angle = 90
+        self.extent = 70
+        self._job = None
+        self._grow = 1
+
+    def start(self):
+        if self._job is None:
+            self._tick()
+
+    def stop(self):
+        if self._job is not None:
+            try:
+                self.after_cancel(self._job)
+            except Exception:
+                pass
+            self._job = None
+
+    def _tick(self):
+        self.angle = (self.angle - 7) % 360
+        self.extent += 2 * self._grow
+        if self.extent >= 250 or self.extent <= 40:
+            self._grow *= -1
+        n, wdt, p = self.size, 5, 5
+        self.delete("all")
+        if AA_AVAILABLE:
+            import math
+            start, end = -self.angle, -self.angle + self.extent
+
+            def paint(d, s):
+                box = [p * s, p * s, (n - p) * s, (n - p) * s]
+                d.ellipse(box, outline=self.T["track"], width=int(wdt * s))
+                d.arc(box, start=start, end=end, fill=self.T["fg"], width=int(wdt * s))
+                rr, cx = (n - 2 * p) / 2 - wdt / 2, n / 2  # 호 양 끝을 둥글게
+                for a in (start, end):
+                    x, y = cx + rr * math.cos(math.radians(a)), cx + rr * math.sin(math.radians(a))
+                    d.ellipse([(x - wdt / 2) * s, (y - wdt / 2) * s, (x + wdt / 2) * s, (y + wdt / 2) * s], fill=self.T["fg"])
+            self._img = aa_photo(self, n, n, self.cget("bg"), paint)
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            self.create_oval(p, p, n - p, n - p, outline=self.T["track"], width=wdt)
+            self.create_arc(p, p, n - p, n - p, start=self.angle, extent=-self.extent, style="arc", outline=self.T["fg"], width=wdt)
+        self._job = self.after(16, self._tick)
+
+
+class StatusMark(tk.Canvas):
+    """끝 표시: 옅은 색 원 + 가는 체크(ok) / 느낌표(warn). 나타날 때 살짝 커지는 모션."""
+
+    def __init__(self, parent, T: Dict[str, str], kind: str = "ok", size: int = 76):
+        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+        self.T, self.kind, self.size = T, kind, size
+        self.scale = 0.7
+        self._pop()
+
+    def _pop(self):
+        self.scale = min(1.0, self.scale + 0.06)
+        self._draw()
+        if self.scale < 1.0:
+            self.after(16, self._pop)
+
+    def _draw(self):
+        self.delete("all")
+        n, sc = self.size, self.scale
+        tint = self.T["ok_tint"] if self.kind == "ok" else self.T["warn_tint"]
+        ink = self.T["ok"] if self.kind == "ok" else self.T["warn"]
+        c, r, k = n / 2, (n / 2) * sc, (n / 76) * sc
+        if AA_AVAILABLE:
+            def paint(d, s):
+                d.ellipse([(c - r) * s, (c - r) * s, (c + r) * s, (c + r) * s], fill=tint)
+                if self.kind == "ok":
+                    _stroke(d, s, [(c - 13 * k, c + 1 * k), (c - 4 * k, c + 10 * k), (c + 14 * k, c - 9 * k)], ink, 4.2 * k)
+                else:
+                    _stroke(d, s, [(c, c - 13 * k), (c, c + 3 * k)], ink, 4.2 * k)
+                    d.ellipse([(c - 2.6 * k) * s, (c + 9 * k) * s, (c + 2.6 * k) * s, (c + 14.2 * k) * s], fill=ink)
+            self._img = aa_photo(self, n, n, self.cget("bg"), paint)
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            self.create_oval(c - r, c - r, c + r, c + r, fill=tint, outline="")
+            self.create_text(c, c, text="✓" if self.kind == "ok" else "!", fill=ink, font=(UI_FONT, 22, "bold"))
+
+
+class DropArea(tk.Canvas):
+    """처음 화면: 옅은 회색 카드 + 가운데 폴더 표시 + 안내 문구. 누르면 폴더 고르기."""
+
+    def __init__(self, parent, T: Dict[str, str], command):
+        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+        self.T, self.command = T, command
+        self._hover = False
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Button-1>", lambda _e: self.command())
+        self.bind("<Enter>", lambda _e: self._set(True))
+        self.bind("<Leave>", lambda _e: self._set(False))
+
+    def _set(self, flag):
+        self._hover = flag
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        T = self.T
+        w, h = max(40, self.winfo_width()), max(40, self.winfo_height())
+        fill = T["soft_hover"] if self._hover else T["soft"]
+        cx, cy = w / 2, h / 2 - 30
+        if AA_AVAILABLE:
+            def paint(d, s):
+                _rr(d, s, (0, 0, w, h), 22, fill=fill)
+                d.ellipse([(cx - 34) * s, (cy - 34) * s, (cx + 34) * s, (cy + 34) * s], fill=T["bg"])
+                paint_icon(_OffsetDraw(d, (cx - 15) * s, (cy - 15) * s), s, "folder", T["fg"], 30)
+                # 폴더 안의 아래 화살표
+                _stroke(d, s, [(cx, cy - 3), (cx, cy + 5)], T["bg"], 2.2)
+                _stroke(d, s, [(cx - 4, cy + 1.5), (cx, cy + 5.5), (cx + 4, cy + 1.5)], T["bg"], 2.2)
+            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("drop", fill, w, h))
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            round_rect(self, 1, 1, w - 1, h - 1, 22, fill=fill, outline="")
+        self.create_text(cx, cy + 62, text="현장 폴더를 여기에 놓으세요", fill=T["fg"], font=(UI_FONT, 13, "bold"))
+        hint = "또는 눌러서 고르기" if DND_AVAILABLE else "눌러서 폴더 고르기"
+        self.create_text(cx, cy + 88, text=hint, fill=T["muted"], font=(UI_FONT, 9))
+
+
+class Segmented(tk.Canvas):
+    """옅은 바탕 안에서 고른 항목만 알약 모양으로 띄워 보이는 선택 버튼."""
+
+    def __init__(self, parent, T: Dict[str, str], variable, options: List[Tuple[str, object]]):
+        self.T, self.variable, self.options = T, variable, options
+        self.font = tkfont.Font(family=UI_FONT, size=9)
+        self.bold = tkfont.Font(family=UI_FONT, size=9, weight="bold")
+        self.widths = [self.bold.measure(label) + 24 for label, _v in options]
+        super().__init__(parent, width=sum(self.widths) + 6, height=34, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+        self.bind("<Button-1>", self._click)
+        self._draw()
+
+    def _click(self, event):
+        x = 3
+        for (label, value), width in zip(self.options, self.widths):
+            if x <= event.x < x + width:
+                self.variable.set(value)
+                self._draw()
+                return
+            x += width
+
+    def _draw(self):
+        self.delete("all")
+        T = self.T
+        w, h = sum(self.widths) + 6, 34
+        sel = next((i for i, (_l, v) in enumerate(self.options) if self.variable.get() == v), -1)
+        if AA_AVAILABLE:
+            def paint(d, s):
+                _rr(d, s, (0, 0, w, h), 10, fill=T["track"])
+                if sel >= 0:
+                    x = 3 + sum(self.widths[:sel])
+                    _rr(d, s, (x, 3, x + self.widths[sel], h - 3), 8, fill=T["pill"], outline=T["pill_line"], width=0.8)
+            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("seg", tuple(self.widths), sel, T["track"], T["pill"]))
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            round_rect(self, 0, 0, w, h, 10, fill=T["track"], outline="")
+        x = 3
+        for i, ((label, _value), width) in enumerate(zip(self.options, self.widths)):
+            on = i == sel
+            self.create_text(x + width / 2, h / 2, text=label, fill=T["fg"] if on else T["muted"], font=self.bold if on else self.font)
+            x += width
+
+
+class RoundPanel(tk.Canvas):
+    """둥근 옅은 회색 판 위에 위젯을 담는 칸(.inner에 위젯을 넣음).
+    expand=True면 주어진 크기를 채우고, 아니면 안쪽 위젯 높이에 맞춤."""
+
+    def __init__(self, parent, T: Dict[str, str], fill: str = "", radius: int = 16, pad: int = 6, expand: bool = False, height: int = 0):
+        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=height or 10)
+        self.T, self.fill, self.radius, self.pad, self.expand = T, fill or T["soft"], radius, pad, expand
+        self.inner = tk.Frame(self, bg=self.fill)
+        self._win = self.create_window(pad, pad, window=self.inner, anchor="nw")
+        self.bind("<Configure>", self._layout)
+        if not expand:
+            self.inner.bind("<Configure>", self._fit)
+
+    def _fit(self, _e=None):
+        want = self.inner.winfo_reqheight() + 2 * self.pad
+        if int(self.cget("height")) != want:
+            self.configure(height=want)
+
+    def _layout(self, _e=None):
+        w, h = self.winfo_width(), self.winfo_height()
+        if w < 10 or h < 10:
+            return
+        self.delete("bg")
+        if AA_AVAILABLE:
+            self._img = aa_photo(self, w, h, self.cget("bg"), lambda d, s: _rr(d, s, (0, 0, w, h), self.radius, fill=self.fill),
+                                 key=("panel", self.fill, self.radius))
+            self.create_image(0, 0, image=self._img, anchor="nw", tags="bg")
+        else:
+            round_rect(self, 0, 0, w, h, self.radius, fill=self.fill, outline="", tags="bg")
+        self.tag_lower("bg")
+        self.itemconfigure(self._win, width=w - 2 * self.pad)
+        if self.expand:
+            self.itemconfigure(self._win, height=h - 2 * self.pad)
+
+
+class TextPill(tk.Canvas):
+    """누를 수 있는 작은 알약 글자 버튼(예: '20개 폴더 · 원본은 그대로 ›')."""
+
+    def __init__(self, parent, T: Dict[str, str], text: str, command):
+        self.T, self.text, self.command = T, text, command
+        self.font = tkfont.Font(family=UI_FONT, size=9)
+        self.w = self.font.measure(text) + 44
+        super().__init__(parent, width=self.w, height=32, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+        self._hover = False
+        self.bind("<Enter>", lambda _e: self._set(True))
+        self.bind("<Leave>", lambda _e: self._set(False))
+        self.bind("<Button-1>", lambda _e: self.command())
+        self._draw()
+
+    def _set(self, flag):
+        self._hover = flag
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        T, w, h = self.T, self.w, 32
+        fill = T["soft_hover"] if self._hover else T["soft"]
+        ink = T["fg"] if self._hover else T["muted"]
+        if AA_AVAILABLE:
+            def paint(d, s):
+                _rr(d, s, (0, 0, w, h), 16, fill=fill)
+                paint_icon(_OffsetDraw(d, (w - 26) * s, 8 * s), s, "chevron", ink, 16)
+            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("pill", self.text, fill, ink))
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            round_rect(self, 0, 0, w, h, 16, fill=fill, outline="")
+        self.create_text(16, h / 2, text=self.text, fill=ink, font=self.font, anchor="w")
+
+
+class RowCard(tk.Canvas):
+    """되돌리기 목록 한 줄: 둥근 카드 + 제목 + 작은 설명 + 오른쪽 화살표."""
+
+    def __init__(self, parent, T: Dict[str, str], title: str, sub: str, command, height: int = 64):
+        super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+        self.T, self.title, self.sub, self.command = T, title, sub, command
+        self._hover = False
+        self.bind("<Configure>", lambda _e: self._draw())
+        self.bind("<Enter>", lambda _e: self._set(True))
+        self.bind("<Leave>", lambda _e: self._set(False))
+        self.bind("<Button-1>", lambda _e: self.command())
+
+    def _set(self, flag):
+        self._hover = flag
+        self._draw()
+
+    def _draw(self):
+        self.delete("all")
+        T = self.T
+        w, h = max(40, self.winfo_width()), max(20, self.winfo_height())
+        fill = T["soft_hover"] if self._hover else T["soft"]
+        if AA_AVAILABLE:
+            def paint(d, s):
+                _rr(d, s, (0, 0, w, h), RADIUS, fill=fill)
+                paint_icon(_OffsetDraw(d, (w - 34) * s, (h / 2 - 9) * s), s, "chevron", T["muted"], 18)
+            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("row", fill, w, h))
+            self.create_image(0, 0, image=self._img, anchor="nw")
+        else:
+            round_rect(self, 0, 0, w, h, RADIUS, fill=fill, outline="")
+        self.create_text(18, h / 2 - 10, text=self.title, fill=T["fg"], font=(UI_FONT, 10, "bold"), anchor="w", width=w - 70)
+        self.create_text(18, h / 2 + 11, text=self.sub, fill=T["muted"], font=(UI_FONT, 9), anchor="w")
+
+
+def set_dark_titlebar(root: tk.Misc, dark: bool) -> None:
+    """윈도우 제목 표시줄도 블랙 화면일 때 어둡게(Windows 10 2004 이상)."""
+    if not sys.platform.startswith("win"):
+        return
+    try:
+        import ctypes
+        root.update_idletasks()
+        hwnd = ctypes.windll.user32.GetParent(root.winfo_id())
+        value = ctypes.c_int(1 if dark else 0)
+        for attribute in (20, 19):
+            if ctypes.windll.dwmapi.DwmSetWindowAttribute(hwnd, attribute, ctypes.byref(value), ctypes.sizeof(value)) == 0:
+                break
+        # 제목 표시줄을 바로 다시 그리게 함(테두리 다시 계산 + 비활성→활성 신호)
+        ctypes.windll.user32.SetWindowPos(hwnd, 0, 0, 0, 0, 0, 0x0001 | 0x0002 | 0x0004 | 0x0020)
+        ctypes.windll.user32.RedrawWindow(hwnd, None, None, 0x0400 | 0x0001 | 0x0100)  # RDW_FRAME|INVALIDATE|UPDATENOW
+        active = ctypes.windll.user32.GetForegroundWindow() == hwnd
+        ctypes.windll.user32.SendMessageW(hwnd, 0x0086, 0 if active else 1, 0)  # WM_NCACTIVATE
+        ctypes.windll.user32.SendMessageW(hwnd, 0x0086, 1 if active else 0, 0)
+    except Exception:
+        pass
+
+
+def find_latest_manifest(folder: str) -> str:
+    """정리된 현장 폴더 안의 가장 최근 복구 기록(classification_manifest_*.json)."""
+    try:
+        names = [n for n in os.listdir(folder) if n.startswith(MANIFEST_PREFIX) and n.endswith(".json")]
+    except Exception:
+        return ""
+    if not names:
+        return ""
+    return os.path.join(folder, sorted(names)[-1])
+
+
+HISTORY_FILE = "undo_history.json"
+HISTORY_LIMIT = 60
+HISTORY_SHOW = 6
+
+
+def history_path() -> str:
+    """작업 기록 목록 파일(프로그램 폴더). 고객 사진은 들어가지 않고 폴더·기록 파일 경로만 저장."""
+    return os.path.join(app_base_dir(), HISTORY_FILE)
+
+
+def load_history() -> List[Dict[str, object]]:
+    try:
+        with open(history_path(), "r", encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception:
+        return []
+    return [e for e in data if isinstance(e, dict) and e.get("manifest")] if isinstance(data, list) else []
+
+
+def _same_path(a: object, b: object) -> bool:
+    return os.path.normcase(os.path.normpath(str(a or ""))) == os.path.normcase(os.path.normpath(str(b or "")))
+
+
+def add_history(manifest: str, folders: List[str], photo_count: int = 0, video_count: int = 0) -> None:
+    """정리 1건을 기록 목록에 추가(실패해도 정리 결과에는 영향 없음)."""
+    if not manifest:
+        return
+    try:
+        entries = [e for e in load_history() if not _same_path(e.get("manifest"), manifest)]
+        entries.append({"manifest": os.path.normpath(manifest), "folders": [os.path.normpath(f) for f in folders if f],
+                        "created_at": datetime.now().strftime("%Y-%m-%d %H:%M"), "photo_count": int(photo_count),
+                        "video_count": int(video_count), "restored": False})
+        atomic_write_json(history_path(), entries[-HISTORY_LIMIT:])
+    except Exception:
+        pass
+
+
+def mark_history_restored(manifest: str) -> None:
+    try:
+        entries = load_history()
+        hit = False
+        for e in entries:
+            if _same_path(e.get("manifest"), manifest):
+                e["restored"] = True
+                e["restored_at"] = datetime.now().strftime("%Y-%m-%d %H:%M")
+                hit = True
+        if hit:
+            atomic_write_json(history_path(), entries)
+    except Exception:
+        pass
+
+
+def undoable_history() -> List[Dict[str, object]]:
+    """되돌릴 수 있는 작업: 아직 안 되돌렸고 기록 파일이 그 자리에 있는 것, 최신순."""
+    return [e for e in reversed(load_history()) if not e.get("restored") and os.path.isfile(str(e.get("manifest")))]
+
+
+# ---------------------------------------------------------------- 개선 요청
+FEEDBACK_URL = "https://script.google.com/macros/s/AKfycbyJFD2uYtQNssKmDwtiOu2qSMWWhjPD_gs1kl3UXFe-SI8ni9DmeeJ5x5cGyJxJHu20Vg/exec"  # 구글 Apps Script 웹 앱 주소(설치 후 채움). 환경변수 PVC_FEEDBACK_URL이 있으면 그것을 씀
+ADMIN_SHEET_URL = "https://docs.google.com/spreadsheets/d/1X9Qkp3zdfi2F-HxQ7qM--YPf8qmeXNGqlyuOv9o2ce4/edit?gid=300756976#gid=300756976"  # 개선 요청 구글 시트 주소(관리자 PC에서만 버튼으로 보임)
+FEEDBACK_PROFILE_FILE = "feedback_profile.json"
+FEEDBACK_OUTBOX_FILE = "feedback_outbox.json"
+FEEDBACK_MAX = 2000
+
+
+def feedback_url() -> str:
+    return os.environ.get("PVC_FEEDBACK_URL", "").strip() or FEEDBACK_URL
+
+
+def _read_json_file(path: str, default):
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        return data if isinstance(data, type(default)) else default
+    except Exception:
+        return default
+
+
+def feedback_profile() -> Dict[str, object]:
+    """이 PC의 무작위 번호·이름·관리자 여부. 처음이면 번호를 만들어 저장."""
+    path = os.path.join(app_base_dir(), FEEDBACK_PROFILE_FILE)
+    profile = _read_json_file(path, {})
+    if not profile.get("client_id"):
+        import uuid
+        profile["client_id"] = uuid.uuid4().hex[:12]
+        try:
+            atomic_write_json(path, profile)
+        except Exception:
+            pass
+    return profile
+
+
+def save_feedback_profile(**changes) -> None:
+    profile = feedback_profile()
+    profile.update(changes)
+    try:
+        atomic_write_json(os.path.join(app_base_dir(), FEEDBACK_PROFILE_FILE), profile)
+    except Exception:
+        pass
+
+
+def is_admin() -> bool:
+    return feedback_profile().get("admin") is True
+
+
+
+# ------------------------------------------------------------------ 바탕화면 바로가기 (v4.5)
+SHORTCUT_TITLE = "현장 사진 분류기"
+INSTALLED_EXE_NAME = "FieldPhotoClassifier.exe"
+
+
+def launcher_exe() -> str:
+    """이 프로그램을 켠 설치 파일(exe) 위치. 파이썬으로 직접 켠 경우(관리자 PC)는 빈 값."""
+    override = os.environ.get("PVC_LAUNCHER_EXE", "").strip()  # 테스트용
+    if override:
+        return override
+    if getattr(sys, "frozen", False) and sys.platform.startswith("win"):
+        return sys.executable
+    return ""
+
+
+def desktop_dir() -> str:
+    override = os.environ.get("PVC_DESKTOP_DIR", "").strip()  # 테스트용
+    if override:
+        return override
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(260)
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0 and buf.value:  # 실제 바탕화면(OneDrive로 옮겨진 경우 포함)
+            return buf.value
+    except Exception:
+        pass
+    return os.path.join(os.path.expanduser("~"), "Desktop")
+
+
+def _same_file(a: str, b: str) -> bool:
+    try:
+        return os.path.normcase(os.path.abspath(a)) == os.path.normcase(os.path.abspath(b)) or os.path.samefile(a, b)
+    except OSError:
+        return False
+
+
+def install_exe_copy(src: str) -> str:
+    """exe를 사용자 폴더에 복사(새 설치 파일이면 교체)하고 바로가기가 가리킬 경로를 돌려줌."""
+    target = os.path.join(app_base_dir(), INSTALLED_EXE_NAME)
+    if _same_file(src, target):
+        return target
+    try:
+        if os.path.isfile(target):
+            a, b = os.stat(src), os.stat(target)
+            if a.st_mtime <= b.st_mtime:  # 다운로드 폴더에 남은 예전 설치 파일로 켜도 새것을 덮어쓰지 않음
+                return target
+        tmp = target + ".new"
+        shutil.copy2(src, tmp)
+        os.replace(tmp, target)
+        return target
+    except Exception:
+        return target if os.path.isfile(target) else src
+
+
+def _powershell(script: str, env_extra: Dict[str, str]) -> str:
+    env = dict(os.environ, **env_extra)
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    done = subprocess.run(["powershell", "-NoProfile", "-NonInteractive", "-Command", script], env=env,
+                          capture_output=True, timeout=30, creationflags=flags)
+    return done.stdout.decode("utf-8", "replace").strip()
+
+
+def shortcut_target(lnk: str) -> str:
+    try:
+        return _powershell("[Console]::OutputEncoding=[Text.Encoding]::UTF8;"
+                           "(New-Object -ComObject WScript.Shell).CreateShortcut($env:PVC_LNK).TargetPath", {"PVC_LNK": lnk})
+    except Exception:
+        return ""
+
+
+def write_shortcut(lnk: str, target: str) -> bool:
+    script = ("$s=(New-Object -ComObject WScript.Shell).CreateShortcut($env:PVC_LNK);"
+              "$s.TargetPath=$env:PVC_TGT;$s.WorkingDirectory=(Split-Path $env:PVC_TGT);"
+              "$s.IconLocation=$env:PVC_TGT+',0';$s.Description=$env:PVC_DESC;$s.Save()")
+    try:
+        if os.path.isfile(lnk):
+            os.remove(lnk)
+        _powershell(script, {"PVC_LNK": lnk, "PVC_TGT": target, "PVC_DESC": SHORTCUT_TITLE})
+    except Exception:
+        return False
+    return os.path.isfile(lnk)
+
+
+def make_desktop_shortcut(auto: bool = False) -> str:
+    """바탕화면 바로가기 만들기. 결과: made / exists / no_exe / failed.
+    auto=True(처음 실행): 같은 이름이 이미 있으면 건드리지 않음.
+    버튼: 우리 exe를 가리키거나 깨진 바로가기는 새로 고치고, 다른 프로그램(관리자용 등)을 가리키면 이름을 달리해 만듦."""
+    exe = launcher_exe()
+    if not exe or not os.path.isfile(exe):
+        return "no_exe"
+    target = install_exe_copy(exe)
+    desktop = desktop_dir()
+    lnk = os.path.join(desktop, SHORTCUT_TITLE + ".lnk")
+    if os.path.isfile(lnk):
+        if auto:
+            return "exists"
+        current = shortcut_target(lnk)
+        ours = bool(current) and (_same_file(current, target) or os.path.basename(current).lower() == INSTALLED_EXE_NAME.lower())
+        if current and os.path.isfile(current) and not ours:
+            lnk = os.path.join(desktop, SHORTCUT_TITLE + " (자동 업데이트).lnk")
+    try:
+        os.makedirs(desktop, exist_ok=True)
+    except Exception:
+        pass
+    return "made" if write_shortcut(lnk, target) else "failed"
+
+
+def auto_shortcut_once() -> str:
+    """설치 파일로 처음 켰을 때 한 번만 바로가기를 만듦. 이미 했거나 관리자 PC면 건너뜀."""
+    exe = launcher_exe()
+    if not exe or is_admin():
+        return "skip"
+    profile = feedback_profile()
+    if profile.get("shortcut_auto_done"):
+        install_exe_copy(exe)  # 새 설치 파일로 켰다면 바로가기가 가리키는 exe도 새것으로
+        return "skip"
+    result = make_desktop_shortcut(auto=True)
+    if result in ("made", "exists"):
+        save_feedback_profile(shortcut_auto_done=True)
+    return result
+
+
+def _outbox_path() -> str:
+    return os.path.join(app_base_dir(), FEEDBACK_OUTBOX_FILE)
+
+
+def load_outbox() -> List[Dict[str, object]]:
+    return [x for x in _read_json_file(_outbox_path(), []) if isinstance(x, dict)]
+
+
+def _post_feedback(item: Dict[str, object], timeout: float = 15) -> bool:
+    url = feedback_url()
+    if not url:
+        return False
+    import urllib.request
+    body = json.dumps(item, ensure_ascii=False).encode("utf-8")
+    request = urllib.request.Request(url, data=body, headers={"Content-Type": "text/plain; charset=utf-8",
+                                                               "User-Agent": "FieldPhotoClassifier"})
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            answer = json.loads(response.read().decode("utf-8", "replace") or "{}")
+        return bool(answer.get("ok"))
+    except Exception:
+        return False
+
+
+def make_feedback(text: str, name: str = "") -> Dict[str, object]:
+    return {"app": "FieldPhotoClassifier", "text": str(text).strip()[:FEEDBACK_MAX], "name": str(name).strip()[:40],
+            "version": APP_VERSION, "client_id": str(feedback_profile().get("client_id", "")),
+            "sent_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S")}
+
+
+_OUTBOX_LOCK = threading.Lock()
+
+
+def send_feedback(item: Dict[str, object]) -> bool:
+    """바로 보내 보고, 실패하면 보관함에 넣음. 보냈으면 True."""
+    if _post_feedback(item):
+        return True
+    with _OUTBOX_LOCK:
+        box = load_outbox()
+        box.append(item)
+        atomic_write_json(_outbox_path(), box[-200:])
+    return False
+
+
+def flush_outbox() -> int:
+    """보관함에 남은 요청을 다시 보냄. 보낸 개수를 돌려줌."""
+    with _OUTBOX_LOCK:
+        box = load_outbox()
+        if not box or not feedback_url():
+            return 0
+        left = [item for item in box if not _post_feedback(item)]
+        if len(left) != len(box):
+            if left:
+                atomic_write_json(_outbox_path(), left)
+            else:
+                try:
+                    os.remove(_outbox_path())
+                except OSError:
+                    pass
+        return len(box) - len(left)
+
+
+class PhotoVideoClassifierApp:
+    """v4.0 버튼 하나 화면: 폴더 놓기 → 나누기 → (정리하는 중 모션) → 끝 + 결과 폴더 자동 열기."""
+
+    def __init__(self, root: tk.Tk):
+        self.root = root
+        self.root.title("현장 사진 분류기")
+        sw, sh = int(self.root.winfo_screenwidth()), int(self.root.winfo_screenheight())
+        self.root.geometry(f"400x560+{max(0, (sw - 400) // 2)}+{max(0, (sh - 560) // 3)}")
+        self.root.minsize(360, 520)
+        try:
+            if os.path.isfile(APP_ICON_PATH):
+                self.root.iconbitmap(default=APP_ICON_PATH)
+        except Exception:
+            pass
+        settings = normalize_default_settings(load_settings())
+        self.folder_count_var = tk.StringVar(value=str(settings.get("folder_count", 30)))
+        self.mode_var = tk.StringVar(value=str(settings.get("mode", "copy")))
+        self.video_var = tk.BooleanVar(value=as_bool(settings.get("separate_video", True), True))
+        self.photo_prefix_var = tk.StringVar(value=str(settings.get("photo_prefix", DEFAULT_PHOTO_PREFIX)))
+        self.video_folder_var = tk.StringVar(value=str(settings.get("video_folder_name", DEFAULT_VIDEO_FOLDER_NAME)))
+        self.theme_var = tk.StringVar(value=str(settings.get("theme", "white")))
+        self.selected_folders: List[str] = []
+        self.view = "empty"
+        self.prev_view = "empty"
+        self.done_info: Dict[str, object] = {}
+        self.last_manifest_path = ""
+        self.last_output_paths: List[str] = []
+        self._running = False
+        self._move_confirmed = False
+        self._result_q: "queue.Queue" = queue.Queue()
+        self._started_at = 0.0
+        self._settings_snapshot: Dict[str, object] = {}
+        self.spinner: Optional[Spinner] = None
+        self.theme_var.trace_add("write", self._preview_theme)
+        threading.Thread(target=flush_outbox, daemon=True).start()  # 지난번에 못 보낸 개선 요청 다시 보내기
+        threading.Thread(target=auto_shortcut_once, daemon=True).start()  # 설치 파일 첫 실행: 바탕화면 아이콘
+        self._shortcut_status = ""
+        if DND_AVAILABLE:
+            try:
+                self.root.drop_target_register(DND_FILES)
+                self.root.dnd_bind("<<Drop>>", self.on_drop_paths)
+            except Exception:
+                pass
+        self.render()
+
+    # ---------------------------------------------------------------- 공통
+    @property
+    def T(self) -> Dict[str, str]:
+        return THEMES.get(self.theme_var.get(), THEMES["white"])
+
+    def _label(self, parent, text, size=10, bold=False, color=None, **kw):
+        return tk.Label(parent, text=text, bg=parent.cget("bg"), fg=color or self.T["fg"],
+                        font=(UI_FONT, size, "bold" if bold else "normal"), **kw)
+
+    def _link(self, parent, text, command, size=9):
+        """밑줄 없는 글자 버튼: 평소 회색, 마우스를 올리면 진하게."""
+        link = self._label(parent, text, size, color=self.T["muted"], cursor="hand2")
+        link.bind("<Button-1>", lambda _e: command())
+        link.bind("<Enter>", lambda _e: link.configure(fg=self.T["fg"]))
+        link.bind("<Leave>", lambda _e: link.configure(fg=self.T["muted"]))
+        return link
+
+    def _links_row(self, parent, items):
+        """'되돌리기 · 개선 요청'처럼 점으로 나눈 글자 버튼 줄."""
+        row = tk.Frame(parent, bg=parent.cget("bg"))
+        made = []
+        for i, (text, command) in enumerate(items):
+            if i:
+                self._label(row, "·", 9, color=self.T["faint"]).pack(side="left", padx=6)
+            link = self._link(row, text, command)
+            link.pack(side="left")
+            made.append(link)
+        return row, made
+
+    def summary_text(self) -> str:
+        count = self.folder_count_var.get().strip() or "?"
+        keep = "원본은 그대로" if self.mode_var.get() == "copy" else "원본을 옮김"
+        return f"{count}개 폴더 · {keep}"
+
+    def render(self) -> None:
+        """현재 화면(view)을 처음부터 다시 그립니다. 화면이 단순해서 매번 새로 그려도 가볍습니다."""
+        if self.spinner is not None:
+            self.spinner.stop()
+            self.spinner = None
+        for child in self.root.winfo_children():
+            if not isinstance(child, tk.Toplevel):
+                child.destroy()
+        T = self.T
+        self.root.configure(bg=T["bg"])
+        dark = self.theme_var.get() == "black"
+        if getattr(self, "_titlebar_dark", None) != dark:
+            self._titlebar_dark = dark
+            set_dark_titlebar(self.root, dark)
+            self.root.after(150, lambda d=dark: set_dark_titlebar(self.root, d))
+        top = tk.Frame(self.root, bg=T["bg"], height=56)
+        top.pack(fill="x", padx=(PAD, PAD - 8))
+        top.pack_propagate(False)
+        titles = {"settings": "설정", "history": "되돌리기", "feedback": "개선 요청"}
+        if self.view in titles:
+            self._label(top, titles[self.view], 13, True).pack(side="left")
+            close = (lambda: self.close_settings(save=False)) if self.view == "settings" else (lambda: self.show("empty"))
+            IconButton(top, T, "close", close).pack(side="right")
+        elif self.view != "working":
+            IconButton(top, T, "settings", self.open_settings).pack(side="right")
+        self.body = tk.Frame(self.root, bg=T["bg"])
+        self.body.pack(fill="both", expand=True, padx=PAD, pady=(0, PAD))
+        getattr(self, f"_view_{self.view}")(self.body)
+
+    def show(self, view: str) -> None:
+        self.view = view
+        self.render()
+
+    def _center(self, body, rely=0.42):
+        box = tk.Frame(body, bg=self.T["bg"])
+        box.place(relx=0.5, rely=rely, anchor="center", relwidth=1.0)
+        return box
+
+    # ---------------------------------------------------------------- 화면들
+    def _view_empty(self, body):
+        foot = tk.Frame(body, bg=self.T["bg"])
+        foot.pack(side="bottom", fill="x", pady=(14, 0))
+        items = [("되돌리기", self.open_history), ("개선 요청", self.open_feedback)]
+        if is_admin() and ADMIN_SHEET_URL:
+            items.append(("요청 모아보기", self.open_admin_sheet))
+        row, links = self._links_row(foot, items)
+        row.pack()
+        self.undo_link, self.feedback_link = links[0], links[1]
+        if len(links) > 2:
+            self.admin_link = links[2]
+        DropArea(body, self.T, self.choose_folder).pack(fill="both", expand=True)
+
+    def open_feedback(self) -> None:
+        if self._running:
+            return
+        self.show("feedback")
+
+    def open_admin_sheet(self) -> None:
+        import webbrowser
+        webbrowser.open(ADMIN_SHEET_URL)
+
+    def _view_feedback(self, body):
+        T = self.T
+        BigButton(body, "보내기", self.submit_feedback, T).pack(side="bottom", fill="x")
+        self._label(body, "고객 주소·전화번호 같은 개인정보는 적지 말아 주세요.", 8, color=T["faint"]).pack(side="bottom", anchor="w", pady=(0, 14))
+        name_row = tk.Frame(body, bg=T["bg"])
+        name_row.pack(side="bottom", fill="x", pady=(12, 10))
+        self._label(name_row, "이름 (선택)", 9, color=T["muted"]).pack(side="left")
+        self.feedback_name_var = tk.StringVar(value=str(feedback_profile().get("name", "")))
+        name_box = RoundPanel(name_row, T, radius=10, pad=4)
+        name_box.configure(width=150)
+        name_box.pack(side="right")
+        tk.Entry(name_box.inner, textvariable=self.feedback_name_var, width=14, font=(UI_FONT, 10), bg=T["soft"], fg=T["fg"],
+                 insertbackground=T["fg"], relief="flat", highlightthickness=0).pack(fill="x", padx=8, ipady=4)
+        self._label(body, "고쳤으면 하는 점, 있었으면 하는 기능을 적어 주세요.", 9, color=T["muted"]).pack(anchor="w", pady=(0, 12))
+        area = RoundPanel(body, T, radius=RADIUS, pad=10, expand=True)
+        area.pack(fill="both", expand=True)
+        self.feedback_text = tk.Text(area.inner, wrap="word", font=(UI_FONT, 10), bg=T["soft"], fg=T["fg"], height=4,
+                                     insertbackground=T["fg"], relief="flat", highlightthickness=0, padx=6, pady=4, spacing2=3)
+        self.feedback_text.pack(fill="both", expand=True)
+        self.feedback_text.focus_set()
+
+    def submit_feedback(self) -> None:
+        text = self.feedback_text.get("1.0", "end").strip()
+        if not text:
+            messagebox.showinfo("개선 요청", "내용을 적어 주세요.")
+            return
+        name = self.feedback_name_var.get().strip()
+        save_feedback_profile(name=name)
+        item = make_feedback(text, name)
+        self._feedback_sending = True
+        self.show("working")
+        self._feedback_sending = False
+        self._feedback_q: "queue.Queue" = queue.Queue()
+        threading.Thread(target=lambda: self._feedback_q.put(send_feedback(item)), daemon=True).start()
+        self._started_at = time.monotonic()
+        self.root.after(100, self._poll_feedback)
+
+    def _poll_feedback(self) -> None:
+        try:
+            sent = self._feedback_q.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self._poll_feedback)
+            return
+        self.done_info = {"ok": True, "title": "보냈어요" if sent else "보관해 두었어요",
+                          "message": "고맙습니다. 검토 후 반영할게요" if sent else "인터넷이 연결되면 다음에 켤 때 자동으로 보낼게요",
+                          "button": "처음으로", "button_command": self.clear_folders, "links": []}
+        self.show("done")
+
+    def open_history(self) -> None:
+        if self._running:
+            return
+        self.show("history")
+
+    def _view_history(self, body):
+        T = self.T
+        entries = undoable_history()[:HISTORY_SHOW]
+        self.history_rows = entries
+        foot = tk.Frame(body, bg=T["bg"])
+        foot.pack(side="bottom", fill="x", pady=(14, 0))
+        self._link(foot, "기록 파일 직접 고르기", self.choose_manifest_file).pack()
+        if not entries:
+            box = self._center(body)
+            self._label(box, "되돌릴 작업이 없어요", 13, True).pack()
+            self._label(box, "예전 작업은 아래 '기록 파일 직접 고르기'로\n현장 폴더 안의 classification_manifest 파일을 고르세요",
+                        9, color=T["muted"], justify="center").pack(pady=(8, 0))
+            return
+        self._label(body, "원래대로 돌릴 작업을 누르세요", 9, color=T["muted"]).pack(anchor="w", pady=(0, 12))
+        for entry in entries:
+            self._history_row(body, entry)
+
+    def _history_row(self, parent, entry) -> None:
+        folders = [str(f) for f in entry.get("folders", []) or []]
+        name = os.path.basename(folders[0]) if folders else os.path.basename(os.path.dirname(str(entry.get("manifest"))))
+        if name.endswith(COMPLETED_MARKER_SUFFIX):
+            name = name[: -len(COMPLETED_MARKER_SUFFIX)]
+        if len(folders) > 1:
+            name += f" 외 {len(folders) - 1}곳"
+        when = str(entry.get("created_at", ""))
+        try:
+            dt = datetime.strptime(when, "%Y-%m-%d %H:%M")
+            when = f"{dt.month}월 {dt.day}일 {dt:%H:%M}"
+        except Exception:
+            pass
+        sub = when + (f" · 사진 {entry.get('photo_count')}장" if entry.get("photo_count") else "")
+        RowCard(parent, self.T, name, sub,
+                lambda m=str(entry.get("manifest")), f=folders, n=name: self._ask_restore(m, f, n)).pack(fill="x", pady=(0, 8))
+
+    def choose_manifest_file(self) -> None:
+        path = filedialog.askopenfilename(title="되돌릴 작업의 기록 파일 고르기",
+                                          filetypes=[("정리 기록 파일", "classification_*.json classification_*.jsonl"), ("모든 json", "*.json")])
+        if path:
+            self._ask_restore(path, [os.path.dirname(path)], os.path.basename(os.path.dirname(path)))
+
+    def _folder_badge(self, parent, size=76):
+        T = self.T
+        c = tk.Canvas(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+        if AA_AVAILABLE:
+            g = 32
+
+            def paint(d, s):
+                d.ellipse([0, 0, size * s - 1, size * s - 1], fill=T["soft"])
+                paint_icon(_OffsetDraw(d, (size - g) / 2 * s), s, "folder", T["fg"], g)
+            c._img = aa_photo(c, size, size, parent.cget("bg"), paint, key=("badge", T["soft"], T["fg"]))
+            c.create_image(0, 0, image=c._img, anchor="nw")
+        else:
+            c.create_oval(0, 0, size, size, fill=T["soft"], outline="")
+        return c
+
+    def _view_ready(self, body):
+        T = self.T
+        bottom = tk.Frame(body, bg=T["bg"])
+        bottom.pack(side="bottom", fill="x")
+        TextPill(bottom, T, self.summary_text(), self.open_settings).pack(pady=(0, 16))
+        self.start_button = BigButton(bottom, "나누기", self.run_classification, T, height=BTN_H + 4, size=13)
+        self.start_button.pack(fill="x")
+        box = self._center(body, 0.45)
+        self._folder_badge(box).pack()
+        first = os.path.basename(self.selected_folders[0]) if self.selected_folders else ""
+        self._label(box, first, 13, True, wraplength=330, justify="center").pack(pady=(18, 4))
+        if len(self.selected_folders) > 1:
+            self._label(box, f"외 {len(self.selected_folders) - 1}곳 함께", 9, color=T["muted"]).pack()
+        self._link(box, "다른 폴더로 바꾸기", self.clear_folders).pack(pady=(6, 0))
+
+    def _view_working(self, body):
+        box = self._center(body, 0.45)
+        self.spinner = Spinner(box, self.T)
+        self.spinner.pack()
+        self.spinner.start()
+        self._label(box, "보내는 중" if getattr(self, "_feedback_sending", False) else "정리하는 중", 14, True).pack(pady=(22, 4))
+        first = os.path.basename(self.selected_folders[0]) if self.selected_folders else ""
+        self._label(box, first, 9, color=self.T["muted"], wraplength=320, justify="center").pack()
+
+    def _view_done(self, body):
+        info, T = self.done_info, self.T
+        bottom = tk.Frame(body, bg=T["bg"])
+        bottom.pack(side="bottom", fill="x")
+        if info.get("button"):
+            BigButton(bottom, str(info["button"]), info.get("button_command"), T).pack(fill="x")
+        if info.get("links"):
+            row, _links = self._links_row(bottom, list(info.get("links", [])))
+            row.pack(pady=(14, 0))
+        box = self._center(body, 0.42)
+        StatusMark(box, T, "ok" if info.get("ok", True) else "warn").pack()
+        self._label(box, str(info.get("title", "끝났어요")), 16, True).pack(pady=(20, 4))
+        if info.get("message"):
+            self._label(box, str(info["message"]), 9, color=T["muted"], wraplength=330, justify="center").pack()
+
+    def _view_settings(self, body):
+        T = self.T
+        self._label(body, f"버전 {APP_VERSION}", 8, color=T["faint"]).pack(side="bottom", pady=(10, 0))
+        BigButton(body, "완료", lambda: self.close_settings(save=True), T).pack(side="bottom", fill="x")
+        panel = RoundPanel(body, T, radius=16, pad=4)
+        panel.pack(fill="x", pady=(4, 0))
+        inner = panel.inner
+
+        def row(text, first=False):
+            if not first:
+                tk.Frame(inner, bg=T["line"], height=1).pack(fill="x", padx=12)
+            r = tk.Frame(inner, bg=T["soft"], height=54)
+            r.pack(fill="x")
+            r.pack_propagate(False)
+            self._label(r, text, 10).pack(side="left", padx=(14, 0))
+            right = tk.Frame(r, bg=T["soft"])
+            right.pack(side="right", padx=(0, 10))
+            return right
+
+        right = row("폴더 수", first=True)
+        IconButton(right, T, "plus", lambda: self._step_count(1), size=30, glyph=18, hover_fill=T["soft_hover"]).pack(side="right")
+        entry = tk.Entry(right, textvariable=self.folder_count_var, width=3, justify="center", font=(UI_FONT, 12, "bold"),
+                         bg=T["soft"], fg=T["fg"], insertbackground=T["fg"], relief="flat", highlightthickness=0)
+        entry.pack(side="right", padx=2)
+        IconButton(right, T, "minus", lambda: self._step_count(-1), size=30, glyph=18, hover_fill=T["soft_hover"]).pack(side="right")
+        self.count_entry = entry
+        Segmented(row("원본"), T, self.mode_var, [("그대로 두기", "copy"), ("옮기기", "move")]).pack(side="right")
+        Segmented(row("영상"), T, self.video_var, [("폴더마다 전·후 1개", False), ("한 폴더에 모으기", True)]).pack(side="right")
+        prefix = tk.Entry(row("폴더 이름"), textvariable=self.photo_prefix_var, width=8, justify="right", font=(UI_FONT, 10),
+                          bg=T["soft"], fg=T["fg"], insertbackground=T["fg"], relief="flat", highlightthickness=0)
+        prefix.pack(side="right", padx=(0, 6))
+        Segmented(row("화면 색"), T, self.theme_var, [("화이트", "white"), ("블랙", "black")]).pack(side="right")
+        self.shortcut_link = None
+        if launcher_exe():
+            labels = {"": "바탕화면에 만들기", "working": "만드는 중…", "made": "만들었어요 ✓", "failed": "만들지 못했어요"}
+            self.shortcut_link = self._link(row("바로가기"), labels.get(self._shortcut_status, labels[""]), self.create_shortcut_now, 10)
+            self.shortcut_link.pack(side="right", padx=(0, 6))
+
+    def create_shortcut_now(self) -> None:
+        """설정의 [바탕화면에 만들기]."""
+        if self._shortcut_status == "working":
+            return
+        self._shortcut_status = "working"
+        box: Dict[str, str] = {}
+
+        def work():
+            box["result"] = make_desktop_shortcut(auto=False)
+
+        def poll():
+            if "result" not in box:
+                self.root.after(100, poll)
+                return
+            self._shortcut_status = "made" if box["result"] == "made" else "failed"
+            if self.view == "settings":
+                self.render()
+
+        threading.Thread(target=work, daemon=True).start()
+        if self.view == "settings":
+            self.render()
+        self.root.after(100, poll)
+
+
+    # ---------------------------------------------------------------- 설정
+    def _preview_theme(self, *_):
+        if self.view == "settings":
+            self.root.after(1, self.render)
+
+    def _step_count(self, delta: int) -> None:
+        text = self.folder_count_var.get().strip()
+        value = int(text) if text.isdigit() else 0
+        self.folder_count_var.set(str(max(1, min(999, value + delta))))
+
+    def open_settings(self) -> None:
+        if self._running or self.view == "settings":
+            return
+        self._settings_snapshot = {k: v.get() for k, v in self._setting_vars().items()}
+        self.prev_view = self.view
+        self.show("settings")
+
+    def _setting_vars(self):
+        return {"folder_count": self.folder_count_var, "mode": self.mode_var, "separate_video": self.video_var,
+                "photo_prefix": self.photo_prefix_var, "theme": self.theme_var}
+
+    def close_settings(self, save: bool = True) -> None:
+        if save:
+            text = self.folder_count_var.get().strip()
+            if not text.isdigit() or int(text) < 1:
+                messagebox.showwarning("폴더 수 확인", "폴더 수는 1 이상의 숫자로 넣어 주세요.")
+                return
+            try:
+                save_settings(self.option_dict_from_current_values())
+            except Exception as exc:
+                messagebox.showerror("설정 저장 실패", str(exc))
+                return
+        else:
+            for key, var in self._setting_vars().items():
+                var.set(self._settings_snapshot.get(key, var.get()))
+        self.show(self.prev_view if self.prev_view != "settings" else "empty")
+
+    def current_options(self) -> ClassificationOptions:
+        text = self.folder_count_var.get().strip()
+        if not text.isdigit() or int(text) < 1:
+            raise ValueError("폴더 수는 1 이상의 숫자로 넣어 주세요. (오른쪽 위 톱니바퀴)")
+        return ClassificationOptions(
+            folder_count=int(text), copy_mode=self.mode_var.get() == "copy", separate_video=bool(self.video_var.get()),
+            photo_prefix=safe_folder_name(self.photo_prefix_var.get(), DEFAULT_PHOTO_PREFIX),
+            video_folder_name=safe_folder_name(self.video_folder_var.get(), DEFAULT_VIDEO_FOLDER_NAME),
+            video_per_folder=1, distribution_mode=DISTRIBUTION_SMART,
+        )
+
+    def option_dict_from_current_values(self) -> Dict[str, object]:
+        o = self.current_options()
+        return {"distribution_mode": DISTRIBUTION_SMART, "folder_count": o.folder_count, "mode": "copy" if o.copy_mode else "move",
+                "separate_video": o.separate_video, "photo_prefix": o.photo_prefix, "video_folder_name": o.video_folder_name,
+                "video_per_folder": 1, "theme": "black" if self.theme_var.get() == "black" else "white"}
+
+    # ---------------------------------------------------------------- 폴더 넣기
+    def choose_folder(self) -> None:
+        path = filedialog.askdirectory(title="현장 폴더 선택", mustexist=True)
+        if path:
+            self.add_folders([path])
+
+    def on_drop_paths(self, event) -> str:
+        if self.view in ("working", "settings"):
+            return "break"
+        self.add_folders(parse_dropped_paths(getattr(event, "data", "")))
+        return "break"
+
+    def clear_folders(self) -> None:
+        self.selected_folders = []
+        self.show("empty")
+
+    def add_folders(self, folders: Iterable[str]) -> None:
+        if self._running:
+            return
+        base = [] if self.view == "done" else list(self.selected_folders)
+        result = sanitize_target_folders(base + list(folders), safe_folder_name(self.photo_prefix_var.get(), DEFAULT_PHOTO_PREFIX),
+                                         safe_folder_name(self.video_folder_var.get(), DEFAULT_VIDEO_FOLDER_NAME))
+        folders = list(result["folders"])
+        for folder in list(folders):
+            journals = find_unfinished_journals(folder)
+            if journals:
+                folders.remove(folder)
+                if messagebox.askyesno("끊긴 작업 발견", f"{os.path.basename(folder)}\n\n지난번 정리가 중간에 끊겼어요.\n지금 원래대로 되돌릴까요?"):
+                    self._restore(journals[-1], [folder])
+                    return
+        done = [f for f in folders if has_completed_marker(f)]
+        todo = [f for f in folders if not has_completed_marker(f)]
+        if not todo and done:
+            folder = done[-1]
+            self.selected_folders = []
+            manifest = find_latest_manifest(folder)
+            links = [("다른 현장", self.clear_folders)]
+            if manifest:
+                links.insert(0, ("되돌리기", lambda m=manifest, f=folder: self._ask_restore(m, [f])))
+            self.done_info = {"ok": True, "title": "이미 정리된 폴더예요", "message": os.path.basename(folder),
+                              "button": "결과 폴더 열기", "button_command": lambda f=folder: open_path_in_explorer(f), "links": links}
+            self.show("done")
+            return
+        self.selected_folders = todo
+        self.show("ready" if todo else "empty")
+
+    # ---------------------------------------------------------------- 실행
+    def run_classification(self) -> None:
+        if self._running or not self.selected_folders:
+            return
+        try:
+            options = self.current_options()
+        except Exception as exc:
+            messagebox.showerror("설정 확인", str(exc))
+            return
+        if not options.copy_mode and not self._move_confirmed:
+            if not messagebox.askyesno("원본 옮기기 확인", "설정이 '원본 옮기기'입니다.\n사진·영상이 현장 폴더에서 사진_XX 폴더로 옮겨집니다(삭제 아님).\n끝난 뒤 '되돌리기'로 언제든 원래대로 돌릴 수 있어요.\n\n진행할까요?"):
+                return
+            self._move_confirmed = True
+        folders = list(self.selected_folders)
+        self._running = True
+        self._started_at = time.monotonic()
+        self.show("working")
+        threading.Thread(target=self._worker, args=(folders, options), daemon=True).start()
+        self.root.after(100, self._poll_result)
+
+    def _worker(self, folders: List[str], options: ClassificationOptions) -> None:
+        results: List[ClassificationResult] = []
+        failures: List[str] = []
+        manifests: List[str] = []
+        for folder in folders:
+            try:
+                result = mark_classification_result_completed(classify_photo_video_files_engine(folder, options))
+                results.append(result)
+                if result.manifest_path:
+                    manifests.append(result.manifest_path)
+            except Exception as exc:
+                failures.append(f"{os.path.basename(folder)}: {exc}")
+        batch = ""
+        if len(manifests) > 1:
+            try:
+                base = Path(os.path.commonpath([r.source_folder for r in results]))
+                batch = str(base / f"{BATCH_MANIFEST_PREFIX}_{datetime.now().strftime('%Y%m%d_%H%M%S')}.json")
+                atomic_write_json(batch, {"version": MANIFEST_VERSION, "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
+                                          "batch_manifests": manifests, "results": [r.as_dict() for r in results]})
+            except Exception:
+                batch = ""
+        elif manifests:
+            batch = manifests[0]
+        self._result_q.put((results, failures, batch))
+
+    def _poll_result(self) -> None:
+        try:
+            results, failures, manifest = self._result_q.get_nowait()
+        except queue.Empty:
+            self.root.after(100, self._poll_result)
+            return
+        wait_ms = int(max(0.0, SPINNER_MIN_SECONDS - (time.monotonic() - self._started_at)) * 1000)
+        self.root.after(wait_ms, lambda: self._finish(results, failures, manifest))
+
+    def _finish(self, results, failures, manifest) -> None:
+        self._running = False
+        self.last_manifest_path = manifest
+        self.last_output_paths = [r.output_folder for r in results]
+        errors = sum(r.error_count for r in results)
+        ok = not failures and errors == 0 and bool(results)
+        details = list(failures) + [s for r in results for s in (r.error_samples or [])][:10]
+        links = []
+        if manifest:
+            links.append(("되돌리기", lambda m=manifest, f=list(self.last_output_paths): self._ask_restore(m, f)))
+        links.append(("다른 현장", self.clear_folders))
+        if ok:
+            self.done_info = {"ok": True, "title": "끝났어요", "message": "결과 폴더를 열어 두었어요",
+                              "button": "결과 폴더 열기", "button_command": self.open_results, "links": links}
+        else:
+            problem = len(failures) + errors
+            self.done_info = {"ok": False, "title": "확인이 필요해요",
+                              "message": f"정리하지 못한 항목 {problem}개" + (" · 나머지는 정리했어요" if results else ""),
+                              "button": "자세히 보기", "button_command": lambda d=details: messagebox.showinfo("확인이 필요한 항목", "\n".join(d) or "-"),
+                              "links": ([("결과 폴더 열기", self.open_results)] if results else []) + links}
+        if manifest:
+            add_history(manifest, self.last_output_paths, sum(r.photo_count for r in results), sum(r.video_count for r in results))
+        self.selected_folders = []
+        self.show("done")
+        if results:
+            self.open_results()
+
+    def open_results(self) -> None:
+        for path in self.last_output_paths[:3]:
+            open_path_in_explorer(path)
+
+    # ---------------------------------------------------------------- 되돌리기
+    def _ask_restore(self, manifest: str, folders=None, name: str = "") -> None:
+        if isinstance(folders, str):
+            folders = [folders] if folders else None
+        folders = list(self.last_output_paths) if folders is None else list(folders)
+        what = f"'{name}' 정리를" if name else "정리한 결과를"
+        if messagebox.askyesno("되돌리기", f"{what} 원래대로 되돌릴까요?\n(정리 후 고친 파일은 지우지 않고 남겨 둡니다)"):
+            self._restore(manifest, folders)
+
+    def _restore(self, manifest: str, folders=None) -> None:
+        if isinstance(folders, str):
+            folders = [folders] if folders else None
+        folders = list(self.last_output_paths) if folders is None else list(folders)
+        try:
+            out = restore_photo_video_classification_engine(manifest)
+        except Exception as exc:
+            messagebox.showerror("되돌리기 실패", str(exc))
+            return
+        self.last_manifest_path = ""
+        restored = [f[: -len(COMPLETED_MARKER_SUFFIX)] if f.endswith(COMPLETED_MARKER_SUFFIX) else f for f in folders]
+        restored = [f for f in restored if os.path.isdir(f)]
+        if int(out.get("error_count", 0) or 0) == 0:
+            mark_history_restored(manifest)
+        ok = int(out.get("error_count", 0) or 0) == 0
+        kept = int(out.get("protected_count", 0) or 0)
+        self.done_info = {"ok": ok, "title": "원래대로 돌려놨어요" if ok else "일부만 되돌렸어요",
+                          "message": (f"고친 파일 {kept}개는 지우지 않고 남겨 뒀어요" if kept else "")
+                          + ("" if ok else f"\n되돌리지 못한 항목 {out.get('error_count')}개"),
+                          "button": "폴더 열기" if restored else "", "button_command": lambda r=restored: [open_path_in_explorer(p) for p in r[:3]],
+                          "links": [("다른 현장", self.clear_folders)]}
+        self.show("done")
+
+
+def create_root() -> tk.Tk:
+    if DND_AVAILABLE and TkinterDnD is not None:
+        return TkinterDnD.Tk()
+    return tk.Tk()
+
+
+def main() -> None:
+    if sys.platform.startswith("win"):
+        try:
+            import ctypes
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("AIFactory.PhotoVideoClassifier")  # 작업 표시줄에 앱 아이콘
+        except Exception:
+            pass
+    root = create_root()
+    PhotoVideoClassifierApp(root)
+    root.mainloop()
+
+
+if __name__ == "__main__":
+    main()

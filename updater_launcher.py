@@ -133,6 +133,16 @@ def install_code(data: bytes, version: str, source: str) -> None:
     log(f"설치: v{version} ({source})")
 
 
+def refresh_assets() -> None:
+    """설치 파일에 든 아이콘을 데이터 폴더에 맞춤. 프로그램 버전이 같아도 새 설치 파일이면 새 아이콘이 보이게."""
+    assets = os.path.join(os.path.dirname(bundled_dir()), "assets")
+    try:
+        if os.path.isdir(assets):
+            shutil.copytree(assets, os.path.join(data_dir(), "assets"), dirs_exist_ok=True)
+    except OSError as exc:  # 다른 창이 쓰는 중이어도 프로그램은 켜져야 함
+        log(f"아이콘 복사 건너뜀: {type(exc).__name__}")
+
+
 def ensure_bundled() -> None:
     """처음 실행이거나 설치 파일에 든 버전이 더 새것이면 그것을 넣음(인터넷 없이도 실행되도록)."""
     meta = read_json(os.path.join(bundled_dir(), "version.json"))
@@ -146,9 +156,6 @@ def ensure_bundled() -> None:
         data = fh.read()
     if sha256_bytes(data) == meta.get("sha256") and code_is_valid(data):
         install_code(data, str(meta.get("version")), "설치 파일")
-    assets = os.path.join(os.path.dirname(bundled_dir()), "assets")
-    if os.path.isdir(assets):
-        shutil.copytree(assets, os.path.join(data_dir(), "assets"), dirs_exist_ok=True)
 
 
 def fetch(url: str, timeout: float) -> bytes:
@@ -223,6 +230,7 @@ def show_message(title: str, text: str, error: bool = False) -> None:
 
 def main() -> None:
     try:
+        refresh_assets()
         ensure_bundled()
         status = check_for_update()
         if status == "need_installer" and not installed_info().get("told_installer"):
