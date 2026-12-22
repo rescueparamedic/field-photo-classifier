@@ -1,6 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.9 Greeting (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v4.10 Guide (현장 사진 분류기)
+
+v4.10 변경 사항
+44) 사용방법 창
+   - 첫 화면 아래 '되돌리기 · 개선 요청' 오른쪽에 같은 글씨의 '사용방법' → [사용방법] / [작동원리] 두 칸짜리 설명 창
+   - [닫기]·Enter·Esc로 닫음. 창을 열어 둔 채 폴더를 놓으면 설명 창은 저절로 닫힘
 
 v4.9 변경 사항
 43) 시작 인사말
@@ -206,9 +211,9 @@ except Exception:
     HEIF_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.9"
+APP_VERSION = "v4.10"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v4.9_greeting"
+MANIFEST_VERSION = "standalone_v4.10_guide"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -3115,6 +3120,26 @@ class GreetingIcon(tk.Canvas):
         self.create_image(0, 0, image=self._img, anchor="nw")
 
 
+# ------------------------------------------------------------------ 사용방법 창 (v4.10)
+# 실제 동작과 맞아야 하는 글: 분류 방식을 바꾸면 여기도 함께 고칠 것
+GUIDE_PAGES = {
+    "사용방법": [
+        ("폴더를 넣어요", "현장 사진이 든 폴더를 창에 끌어다 놓으세요. 창을 눌러서 골라도 돼요."),
+        ("나누기를 눌러요", "다 나누면 결과 폴더가 저절로 열려요."),
+        ("폴더째 골라 써요", f"{DEFAULT_PHOTO_PREFIX}01, {DEFAULT_PHOTO_PREFIX}02… 폴더마다 현장 사진이 앵글별로 한 장씩 들어 있어요."),
+        ("되돌릴 수 있어요", "마음에 안 들면 첫 화면의 '되돌리기'를 누르세요."),
+        ("내 방식대로 바꿔요", "폴더 수와 영상 넣는 방법은 오른쪽 위 설정에서 바꿔요."),
+    ],
+    "작동원리": [
+        ("같은 앵글끼리 모아요", "연사로 찍은 사진과, 이어서 찍은 비슷한 사진을 한 앵글로 묶어요."),
+        ("흔들린 사진을 빼요", "같은 앵글 안에서 선명도를 비교해 많이 흐린 사진을 골라내요."),
+        ("폴더마다 한 장씩 나눠요", f"남는 사진과 흔들린 사진은 지우지 않고 '{DEFAULT_RESERVE_FOLDER_NAME.replace(' ', chr(160))}' 폴더에 모아 둬요."),
+        ("영상은 작업 전·후로 나눠요", "찍은 시각을 보고 나누기 때문에 가끔 다를 수 있어요."),
+        ("사진은 내 PC에만 있어요", "사진을 인터넷으로 보내지 않아요. 설정이 '그대로 두기'면 원본도 그대로예요."),
+    ],
+}
+
+
 class PhotoVideoClassifierApp:
     """v4.0 버튼 하나 화면: 폴더 놓기 → 나누기 → (정리하는 중 모션) → 끝 + 결과 폴더 자동 열기."""
 
@@ -3155,6 +3180,7 @@ class PhotoVideoClassifierApp:
         self._shortcut_status = ""
         self.weather_region = "서울"
         self.greeting_window: Optional[tk.Toplevel] = None
+        self.guide_window: Optional[tk.Toplevel] = None
         if DND_AVAILABLE:
             try:
                 self.root.drop_target_register(DND_FILES)
@@ -3227,6 +3253,7 @@ class PhotoVideoClassifierApp:
         getattr(self, f"_view_{self.view}")(self.body)
 
     def show(self, view: str) -> None:
+        self.close_guide()
         self.view = view
         self.render()
 
@@ -3239,14 +3266,14 @@ class PhotoVideoClassifierApp:
     def _view_empty(self, body):
         foot = tk.Frame(body, bg=self.T["bg"])
         foot.pack(side="bottom", fill="x", pady=(14, 0))
-        items = [("되돌리기", self.open_history), ("개선 요청", self.open_feedback)]
+        items = [("되돌리기", self.open_history), ("개선 요청", self.open_feedback), ("사용방법", self.open_guide)]
         if is_admin() and ADMIN_SHEET_URL:
             items.append(("요청 모아보기", self.open_admin_sheet))
         row, links = self._links_row(foot, items)
         row.pack()
-        self.undo_link, self.feedback_link = links[0], links[1]
-        if len(links) > 2:
-            self.admin_link = links[2]
+        self.undo_link, self.feedback_link, self.guide_link = links[:3]
+        if len(links) > 3:
+            self.admin_link = links[3]
         DropArea(body, self.T, self.choose_folder).pack(fill="both", expand=True)
 
     def open_feedback(self) -> None:
@@ -3560,6 +3587,8 @@ class PhotoVideoClassifierApp:
         self.root.after(50, poll)
 
     def _show_greeting(self, weather=None) -> None:
+        if self.guide_window is not None:  # 그사이 사용방법을 열었으면 가리지 않음
+            return
         try:
             recent = [str(x) for x in load_greeting_state().get("recent", []) or []]  # type: ignore[union-attr]
             greeting = compose_greeting(datetime.now(), weather, recent)
@@ -3571,14 +3600,8 @@ class PhotoVideoClassifierApp:
     def _open_greeting(self, greeting: Dict[str, str], weather) -> None:
         self.close_greeting()
         T = self.T
-        top = tk.Toplevel(self.root, bg=T["bg"])
+        top, body = self._new_popup("오늘의 인사")
         self.greeting_window = top
-        top.withdraw()
-        top.title("오늘의 인사")
-        top.resizable(False, False)
-        top.transient(self.root)
-        body = tk.Frame(top, bg=T["bg"])
-        body.pack(padx=PAD, pady=(28, 22))
         tk.Frame(body, bg=T["bg"], width=300, height=1).pack()  # 문구 길이와 상관없이 같은 너비
         GreetingIcon(body, T, greeting["icon"]).pack()
         self._label(body, balance_lines(self.root, greeting["title"], 13, True, 300), 13, True, wraplength=300, justify="center").pack(pady=(18, 6))
@@ -3586,12 +3609,26 @@ class PhotoVideoClassifierApp:
         line = f"{self.weather_region} · {weather['text']} {round(float(weather['temp']))}°  ▾" if weather else f"날씨 지역: {self.weather_region}  ▾"
         self.greeting_region = self._link(body, line, self._choose_region, 8)
         self.greeting_region.pack(pady=(16, 14))
-        button = BigButton(body, "닫기", self.close_greeting, T)
+        self._show_popup(top, body, self.close_greeting)
+
+    def _new_popup(self, title: str):
+        """본 창 위에 뜨는 작은 창(인사말·사용방법 공통). 내용을 넣은 뒤 _show_popup으로 보여 줌."""
+        top = tk.Toplevel(self.root, bg=self.T["bg"])
+        top.withdraw()
+        top.title(title)
+        top.resizable(False, False)
+        top.transient(self.root)
+        body = tk.Frame(top, bg=self.T["bg"])
+        body.pack(padx=PAD, pady=(28, 22))
+        return top, body
+
+    def _show_popup(self, top, body, close) -> None:
+        button = BigButton(body, "닫기", close, self.T)
         button.configure(width=300)
         button.pack(fill="x")
         for key in ("<Return>", "<Escape>"):
-            top.bind(key, lambda _e: self.close_greeting())
-        top.protocol("WM_DELETE_WINDOW", self.close_greeting)
+            top.bind(key, lambda _e: close())
+        top.protocol("WM_DELETE_WINDOW", close)
         top.update_idletasks()
         w, h = top.winfo_reqwidth(), top.winfo_reqheight()
         x = self.root.winfo_rootx() + (self.root.winfo_width() - w) // 2
@@ -3601,6 +3638,42 @@ class PhotoVideoClassifierApp:
         set_dark_titlebar(top, self.theme_var.get() == "black")
         top.lift()
         top.focus_set()
+
+    # ---------------------------------------------------------------- 사용방법
+    def open_guide(self) -> None:
+        self.close_greeting()
+        self.close_guide()
+        T = self.T
+        top, body = self._new_popup("사용방법")
+        self.guide_window = top
+        self.guide_page = tk.StringVar(master=top, value="사용방법")
+        Segmented(body, T, self.guide_page, [(name, name) for name in GUIDE_PAGES]).pack()
+        stack = tk.Frame(body, bg=T["bg"])  # 두 쪽을 겹쳐 두어 바꿔도 창 크기가 그대로
+        stack.pack(fill="x", pady=(20, 18))
+        pages = {}
+        for name, steps in GUIDE_PAGES.items():
+            page = pages[name] = tk.Frame(stack, bg=T["bg"])
+            page.grid(row=0, column=0, sticky="nsew")
+            for i, (title, text) in enumerate(steps):
+                row = tk.Frame(page, bg=T["bg"])
+                row.pack(fill="x", pady=(0 if i == 0 else 12, 0))
+                self._label(row, str(i + 1), 10, True, color=T["faint"], width=2, anchor="nw").pack(side="left", anchor="n")
+                words = tk.Frame(row, bg=T["bg"])
+                words.pack(side="left", fill="x", expand=True)
+                self._label(words, title, 10, True, anchor="w").pack(fill="x")
+                self._label(words, balance_lines(self.root, text, 9, False, 280), 9, color=T["muted"], anchor="w", justify="left", wraplength=280).pack(fill="x")
+        self.guide_pages = pages
+        self.guide_page.trace_add("write", lambda *_: pages[self.guide_page.get()].tkraise())
+        pages["사용방법"].tkraise()
+        self._show_popup(top, body, self.close_guide)
+
+    def close_guide(self) -> None:
+        top, self.guide_window = self.guide_window, None
+        if top is not None:
+            try:
+                top.destroy()
+            except Exception:
+                pass
 
     def close_greeting(self) -> None:
         top, self.greeting_window = self.greeting_window, None

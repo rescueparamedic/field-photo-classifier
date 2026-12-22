@@ -1,10 +1,10 @@
 {
-  "version": "4.9",
+  "version": "4.10",
   "file": "classifier.py",
-  "sha256": "42d0541b61dafd442fb33f6ae467ac358b8141e2953c1854c5af0d587d7d9c34",
-  "size": 228250,
+  "sha256": "1ae57eee36344f3c06e3b36b923357a500b896bdf9a8cfbf39c43fbff6ec0016",
+  "size": 232607,
   "min_launcher": 1,
-  "source": "photo_video_classifier_v4_9_greeting.py",
-  "released_at": "2026-12-23 01:46",
-  "notes": "시작 인사말, 아이폰(HEIC) 사진과 라이브 포토 지원"
+  "source": "photo_video_classifier_v4_10_guide.py",
+  "released_at": "2026-12-23 01:56",
+  "notes": "첫 화면에 사용방법·작동원리 설명 추가"
 }
