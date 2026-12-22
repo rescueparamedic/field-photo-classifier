@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """앱 아이콘(B안 '여러 폴더로 나누기': 흰 바탕 + 사진 한 장 -> 파랑·노랑·초록 폴더)을 여러 크기로 그려
 assets/app_icon.ico, app_icon.png로 저장. 32 이하는 연결선과 폴더 탭을 뺀 단순한 그림."""
+import base64
 import os
+import re
+import textwrap
 from PIL import Image, ImageChops, ImageDraw, ImageFilter
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -110,6 +113,22 @@ def draw(size):
     return draw_icon(size <= 32).resize((size, size), Image.LANCZOS)
 
 
+def embed():
+    """가장 새 프로그램 파일 안의 APP_ICON_B64를 방금 만든 아이콘으로 바꿈(자동 업데이트로 함께 배포되도록)."""
+    from make_release import newest_program
+    path = newest_program()
+    with open(os.path.join(OUT, "app_icon.ico"), "rb") as fh:
+        text = "\n".join(textwrap.wrap(base64.b64encode(fh.read()).decode(), 160))
+    with open(path, encoding="utf-8", newline="") as fh:
+        source = fh.read()
+    source, n = re.subn(r'(?m)^APP_ICON_B64 = """[^"]*"""', lambda _m: f'APP_ICON_B64 = """\n{text}\n"""', source)
+    if n != 1:
+        raise SystemExit("APP_ICON_B64를 찾지 못했습니다: " + path)
+    with open(path, "w", encoding="utf-8", newline="") as fh:
+        fh.write(source)
+    print("프로그램에 넣음:", os.path.basename(path))
+
+
 def main():
     os.makedirs(OUT, exist_ok=True)
     images = [draw(sz) for sz in (256, 128, 64, 48, 40, 32, 24, 20, 16)]
@@ -122,6 +141,7 @@ def main():
         x += img.width + 16
     preview.save(os.path.join(OUT, "app_icon_preview.png"))
     print("saved", [i.size for i in images])
+    embed()
 
 
 if __name__ == "__main__":
