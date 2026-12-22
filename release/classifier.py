@@ -1,6 +1,14 @@
 # -*- coding: utf-8 -*-
 """
-사진/영상 자동 분류기 Standalone v4.11 First Guide (현장 사진 분류기)
+사진/영상 자동 분류기 Standalone v5.0 Soft (현장 사진 분류기)
+
+v5.0 변경 사항 (분류·안전 기능은 v4.11 그대로, 화면 디자인만 교체)
+46) 종이색 바탕에 솟고 파인 입체 화면
+   - 화면마다 왼쪽 위에 큰 글씨 하나, 주황색은 눌러야 할 버튼과 끝 표시에만 사용
+   - 첫 화면·나누기 전 화면에 종이 위로 솟은 큰 폴더. 버튼·설정 아이콘은 볼록하게, 선택 버튼·글 적는 칸은 파이게
+   - 설정은 상자와 선 대신 여백으로 구분하고 폴더 수만 크게
+   - 끝 화면은 글 → 체크 → 버튼 순서로 나타남
+   - 블랙 화면도 같은 입체 디자인
 
 v4.11 변경 사항
 45) 설치하고 처음 켤 때 사용방법 창을 저절로 띄움
@@ -203,10 +211,10 @@ except Exception:
     DND_AVAILABLE = False
 
 try:
-    from PIL import Image, ImageFilter, ImageStat  # type: ignore
+    from PIL import Image, ImageChops, ImageFilter, ImageStat  # type: ignore
     PIL_AVAILABLE = True
 except Exception:
-    Image = ImageFilter = ImageStat = None  # type: ignore
+    Image = ImageChops = ImageFilter = ImageStat = None  # type: ignore
     PIL_AVAILABLE = False
 
 try:
@@ -217,9 +225,9 @@ except Exception:
     HEIF_AVAILABLE = False
 
 APP_NAME = "사진/영상 자동 분류기"
-APP_VERSION = "v4.11"
+APP_VERSION = "v5.0"
 APP_FOOTER_VERSION = "Version 4.4"
-MANIFEST_VERSION = "standalone_v4.11_first_guide"
+MANIFEST_VERSION = "standalone_v5.0_soft"
 
 DISTRIBUTION_SERIAL = "serial"   # 기존 v3.6: 파일명 마지막 숫자 순환
 DISTRIBUTION_AUTO = "auto"       # v3.7: 연사 인식 + 흔들린 컷 제외 + 세트 수 자동 추천
@@ -1689,20 +1697,19 @@ def open_path_in_explorer(path: str) -> None:
 
 import tkinter.font as tkfont
 
-THEMES = {
-    "white": {"bg": "#FFFFFF", "fg": "#141414", "muted": "#6E6E73", "faint": "#A6A6AB", "line": "#E6E6E2",
-              "soft": "#F4F4F2", "soft_hover": "#ECECE9", "track": "#E8E8E5", "pill": "#FFFFFF", "pill_line": "#DEDEDA",
-              "btn": "#141414", "btn_fg": "#FFFFFF", "btn_hover": "#303032", "btn_off": "#D6D6D2",
-              "ok": "#1E9E57", "ok_tint": "#E5F5EC", "warn": "#C57A00", "warn_tint": "#FCF0DB"},
-    "black": {"bg": "#0F0F10", "fg": "#F2F2F2", "muted": "#A1A1A6", "faint": "#6A6A6F", "line": "#2A2A2D",
-              "soft": "#1A1A1C", "soft_hover": "#242427", "track": "#2A2A2D", "pill": "#3A3A3D", "pill_line": "#3A3A3D",
-              "btn": "#F2F2F2", "btn_fg": "#0F0F10", "btn_hover": "#D8D8D8", "btn_off": "#38383B",
-              "ok": "#3DCC7A", "ok_tint": "#16301F", "warn": "#F0B23E", "warn_tint": "#33270F"},
+# light/shade: 입체 그림의 빛·그림자 색과 세기, hi/lo: 솟은 면의 왼쪽 위·오른쪽 아래 색, soft: 볼록한 카드·원의 고른 색
+THEMES: Dict[str, Dict[str, object]] = {
+    "white": {"bg": "#EBE7DF", "fg": "#2B2723", "muted": "#655E55", "faint": "#8A8277", "soft": "#EFEBE3", "track": "#DCD6CA",
+              "hi": "#F6F3EC", "lo": "#DDD7CC", "light": "#FFFFFF", "light_a": 0.9, "shade": "#A89C8A", "shade_a": 0.6,
+              "btn": "#C2441F", "btn_fg": "#FFFFFF", "btn_hover": "#D05330", "btn_off": "#C9BFB2", "mark": "#C2441F", "warn": "#A86400"},
+    "black": {"bg": "#1F1C1A", "fg": "#F1EDE5", "muted": "#ADA499", "faint": "#837A70", "soft": "#2D2926", "track": "#3E3934",
+              "hi": "#3B3632", "lo": "#26221F", "light": "#4A443E", "light_a": 0.55, "shade": "#0A0908", "shade_a": 0.85,
+              "btn": "#C2441F", "btn_fg": "#FFFFFF", "btn_hover": "#D05330", "btn_off": "#4A443E", "mark": "#EC7548", "warn": "#F0B23E"},
 }
 UI_FONT = "맑은 고딕"
-PAD = 24          # 창 좌우 여백
+PAD = 28          # 글과 버튼이 시작하는 창 좌우 여백
 BTN_H = 52        # 주 버튼 높이(모든 화면 공통)
-RADIUS = 14       # 버튼·카드 모서리
+RADIUS = 18       # 버튼·카드 모서리
 
 
 def app_icon_path() -> str:
@@ -1793,14 +1800,104 @@ def paint_icon(d, s, name: str, color: str, size: float) -> None:
         _rr(d, s, (3 * k, 7 * k, 21 * k, 19 * k), 2.2 * k, fill=color)
 
 
-class BigButton(tk.Canvas):
-    """둥근 주 버튼(검정/흰색). kind='soft'는 옅은 회색 보조 버튼."""
+# ---------------------------------------------------------------- 입체 그림(v5.0)
+# 왼쪽 위에서 빛이 온다고 보고, 솟은 모양은 왼쪽 위에 밝은 빛·오른쪽 아래에 그림자를, 파인 모양은 반대로 안쪽에 넣음.
+SHADOW = 12       # 그림자가 번지는 자리(캔버스를 모양보다 이만큼 크게 잡음)
+DISC = 112        # 끝·정리 중 화면의 볼록한 원 지름
+TITLE_SIZE = 22   # 화면마다 하나뿐인 큰 글씨
 
-    def __init__(self, parent, text: str, command, T: Dict[str, str], height: int = BTN_H, size: int = 11, kind: str = "primary"):
-        super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2", takefocus=1)
-        self.text, self.command, self.T, self.size, self.kind = text, command, T, size, kind
+
+def _mix(a: str, b: str, t: float) -> str:
+    return "#%02X%02X%02X" % tuple(int(round(x + (y - x) * t)) for x, y in zip(_rgb(a), _rgb(b)))
+
+
+def shape_mask(w: int, h: int, draw):
+    """draw(d, s)로 흰색(255)으로 그린 모양을 매끈하게 줄인 흑백 그림."""
+    big = Image.new("L", (int(w) * _SS, int(h) * _SS), 0)
+    draw(_ImageDraw.Draw(big), _SS)
+    return big.resize((int(w), int(h)), Image.LANCZOS)
+
+
+def _moved(mask, dx: float, dy: float, blur: float, outside: int = 0):
+    out = Image.new("L", mask.size, outside)
+    out.paste(mask, (int(round(dx)), int(round(dy))))
+    return out.filter(ImageFilter.GaussianBlur(blur))
+
+
+def _shade(image, mask, color: str, strength: float) -> None:
+    image.paste(_rgb(color), mask=mask.point(lambda v: int(v * strength)))
+
+
+def raise_shape(image, T: Dict[str, object], mask, fill=None, depth: float = 1.0, bevel: bool = False) -> None:
+    """모양을 종이 위로 솟게 그림. fill=(왼쪽 위 색, 오른쪽 아래 색)."""
+    _shade(image, _moved(mask, -5 * depth, -5 * depth, 6 * depth), T["light"], T["light_a"])
+    _shade(image, _moved(mask, 6 * depth, 7 * depth, 7.5 * depth), T["shade"], T["shade_a"])
+    hi, lo = fill or (T["hi"], T["lo"])
+    left, top, right, bottom = mask.getbbox() or (0, 0, 1, 1)
+    down = Image.linear_gradient("L").resize((right - left, bottom - top), Image.BILINEAR)
+    across = Image.linear_gradient("L").transpose(Image.TRANSPOSE).resize(down.size, Image.BILINEAR)
+    slope = Image.blend(down, across, 0.5)
+    body = Image.composite(Image.new("RGB", slope.size, _rgb(lo)), Image.new("RGB", slope.size, _rgb(hi)), slope)
+    image.paste(body, (left, top), mask.crop((left, top, right, bottom)))
+    if bevel:  # 버튼 가장자리의 가는 빛과 그늘
+        inside = ImageChops.invert(mask)
+        _shade(image, ImageChops.multiply(_moved(inside, 1, 1, 0.8, 255), mask), "#FFFFFF", 0.28)
+        _shade(image, ImageChops.multiply(_moved(inside, -1, -2, 1.3, 255), mask), "#5A1A08", 0.35)
+
+
+def sink_shape(image, T: Dict[str, object], mask, depth: float = 1.0) -> None:
+    """모양을 종이 안으로 파이게 그림(안쪽에만 그림자)."""
+    outside = ImageChops.invert(mask)
+    _shade(image, ImageChops.multiply(_moved(outside, 5 * depth, 5 * depth, 5.5 * depth, 255), mask), T["shade"], T["shade_a"])
+    _shade(image, ImageChops.multiply(_moved(outside, -5 * depth, -5 * depth, 5.5 * depth, 255), mask), T["light"], T["light_a"])
+
+
+def soft_photo(widget: tk.Misc, w: int, h: int, bg: str, paint, key):
+    """paint(image)로 그린 입체 그림. 같은 그림은 창마다 한 번만 만들고, 오래된 것은 버림."""
+    w, h = max(1, int(w)), max(1, int(h))
+    cache = widget._root().__dict__.setdefault("_soft_cache", {})
+    full = (key, w, h, bg)
+    if full not in cache:
+        while len(cache) >= 80:
+            cache.pop(next(iter(cache)))
+        image = Image.new("RGB", (w, h), _rgb(bg))
+        paint(image)
+        cache[full] = _ImageTk.PhotoImage(image, master=widget)
+    return cache[full]
+
+
+def disc_photo(widget: tk.Misc, T: Dict[str, object], size: int, margin: int):
+    """볼록한 원(정리 중·끝·인사말 그림의 바탕). 가운데는 고른 색이라 위에 그림을 얹기 쉬움."""
+    if not AA_AVAILABLE:
+        return None
+    n = size + 2 * margin
+    return soft_photo(widget, n, n, widget.cget("bg"), lambda im: raise_shape(im, T, shape_mask(
+        n, n, lambda d, s: d.ellipse([margin * s, margin * s, (n - margin) * s - 1, (n - margin) * s - 1], fill=255)),
+        fill=(T["soft"], T["soft"])), key=("disc", size))
+
+
+def short_text(widget: tk.Misc, text: str, size: int, bold: bool, width: int) -> str:
+    """한 줄에 안 들어가면 끝을 …로 줄임."""
+    font = tkfont.Font(root=widget, family=UI_FONT, size=size, weight="bold" if bold else "normal")
+    if font.measure(text) <= width:
+        return text
+    while text and font.measure(text + "…") > width:
+        text = text[:-1]
+    return text.rstrip() + "…"
+
+
+class BigButton(tk.Canvas):
+    """볼록한 주황 주 버튼. 그림자가 잘리지 않게 캔버스가 버튼보다 사방 SHADOW만큼 큼."""
+
+    def __init__(self, parent, text: str, command, T: Dict[str, object], height: int = BTN_H, size: int = 11, reveal_ms: int = 0):
+        super().__init__(parent, height=height + 2 * SHADOW, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2", takefocus=1)
+        self.text, self.command, self.T, self.size = text, command, T, size
         self._hover = False
         self.enabled = True
+        self._hidden = reveal_ms > 0  # 끝 화면에서 글 → 체크 → 버튼 순서로 보이게(누르는 것은 처음부터 됨)
+        if self._hidden:
+            job = self.after(reveal_ms, self._reveal)
+            self.bind("<Destroy>", lambda _e: self.after_cancel(job))
         self.bind("<Configure>", lambda _e: self._draw())
         self.bind("<Enter>", lambda _e: self._set_hover(True))
         self.bind("<Leave>", lambda _e: self._set_hover(False))
@@ -1812,38 +1909,41 @@ class BigButton(tk.Canvas):
         if self.enabled and callable(self.command):
             self.command()
 
+    def _reveal(self):
+        self._hidden = False
+        self._draw()
+
     def _set_hover(self, flag):
         self._hover = flag
         self._draw()
 
-    def _colors(self):
-        T = self.T
-        if self.kind == "soft":
-            return (T["soft_hover"] if self._hover else T["soft"]), T["fg"]
-        if not self.enabled:
-            return T["btn_off"], T["btn_fg"]
-        return (T["btn_hover"] if self._hover else T["btn"]), T["btn_fg"]
-
     def _draw(self):
         self.delete("all")
-        w, h = max(10, self.winfo_width()), max(10, self.winfo_height())
-        fill, ink = self._colors()
+        if self._hidden:
+            return
+        T, m = self.T, SHADOW
+        w, h = max(10 + 2 * m, self.winfo_width()), max(10 + 2 * m, self.winfo_height())
+        fill = T["btn_off"] if not self.enabled else T["btn_hover"] if self._hover else T["btn"]
         if AA_AVAILABLE:
-            self._img = aa_photo(self, w, h, self.cget("bg"), lambda d, s: _rr(d, s, (0, 0, w, h), RADIUS, fill=fill),
-                                 key=("btn", fill))
+            def paint(image):
+                raise_shape(image, T, shape_mask(w, h, lambda d, s: _rr(d, s, (m, m, w - m, h - m), RADIUS, fill=255)),
+                            fill=(_mix(fill, "#FFFFFF", 0.1), _mix(fill, "#000000", 0.1)), depth=0.7, bevel=True)
+            self._img = soft_photo(self, w, h, self.cget("bg"), paint, key=("btn", fill))
             self.create_image(0, 0, image=self._img, anchor="nw")
         else:
-            round_rect(self, 1, 1, w - 1, h - 1, RADIUS, fill=fill, outline="")
-        self.create_text(w / 2, h / 2, text=self.text, fill=ink, font=(UI_FONT, self.size, "bold"))
+            round_rect(self, m, m, w - m, h - m, RADIUS, fill=fill, outline="")
+        self.create_text(w / 2, h / 2, text=self.text, fill=T["btn_fg"], font=(UI_FONT, self.size, "bold"))
 
 
 class IconButton(tk.Canvas):
-    """작은 원형 아이콘 버튼(설정·닫기·더하기·빼기). 마우스를 올리면 옅은 원이 생김."""
+    """볼록한 동그란 아이콘 버튼(설정·닫기·더하기·빼기). size는 동그라미 지름, 캔버스는 그림자만큼 더 큼."""
 
-    def __init__(self, parent, T: Dict[str, str], icon: str, command, size: int = 34, glyph: int = 20, hover_fill: str = ""):
-        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+    MARGIN = 9
+
+    def __init__(self, parent, T: Dict[str, object], icon: str, command, size: int = 40, glyph: int = 20):
+        n = size + 2 * self.MARGIN
+        super().__init__(parent, width=n, height=n, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
         self.T, self.icon, self.command, self.size, self.glyph = T, icon, command, size, glyph
-        self.hover_fill = hover_fill or T["soft"]
         self._hover = False
         self.bind("<Enter>", lambda _e: self._set(True))
         self.bind("<Leave>", lambda _e: self._set(False))
@@ -1856,19 +1956,19 @@ class IconButton(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        n, g = self.size, self.glyph
-        color = self.T["fg"] if self._hover else self.T["muted"]
-        bg = self.cget("bg")
+        T, m, g = self.T, self.MARGIN, self.glyph
+        n = self.size + 2 * m
+        color = T["fg"] if self._hover else T["muted"]
         if AA_AVAILABLE:
-            def paint(d, s):
-                if self._hover:
-                    d.ellipse([0, 0, n * s - 1, n * s - 1], fill=self.hover_fill)
-                off = (n - g) / 2  # 아이콘을 가운데로
-                paint_icon(_OffsetDraw(d, off * s), s, self.icon, color, g)
-            self._img = aa_photo(self, n, n, bg, paint, key=("icon", self.icon, color, self._hover, self.hover_fill, g))
+            def paint(image):
+                raise_shape(image, T, shape_mask(n, n, lambda d, s: d.ellipse([m * s, m * s, (n - m) * s - 1, (n - m) * s - 1], fill=255)), depth=0.5)
+                off = (n - g) / 2
+                image.paste(_rgb(color), mask=shape_mask(n, n, lambda d, s: paint_icon(_OffsetDraw(d, off * s), s, self.icon, 255, g)))
+            self._img = soft_photo(self, n, n, self.cget("bg"), paint, key=("icon", self.icon, color, g, T["hi"]))
             self.create_image(0, 0, image=self._img, anchor="nw")
         else:
-            text = {"settings": "⚙", "close": "✕", "plus": "+", "minus": "−", "chevron": "›", "folder": "▭"}.get(self.icon, "?")
+            self.create_oval(m, m, n - m, n - m, fill=T["soft"], outline=T["lo"])
+            text = {"settings": "⚙", "close": "✕", "plus": "+", "minus": "−"}.get(self.icon, "?")
             self.create_text(n / 2, n / 2, text=text, fill=color, font=(UI_FONT, 12))
 
 
@@ -1901,15 +2001,19 @@ class _OffsetDraw:
 
 
 class Spinner(tk.Canvas):
-    """'정리하는 중' 회전 모션: 옅은 원 위로 끝이 둥근 호가 늘었다 줄며 돌아감."""
+    """'정리하는 중' 회전 모션: 볼록한 원 위로 끝이 둥근 주황 호가 늘었다 줄며 돌아감."""
 
-    def __init__(self, parent, T: Dict[str, str], size: int = 64):
-        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+    MARGIN = 20
+
+    def __init__(self, parent, T: Dict[str, object], size: int = DISC):
+        n = size + 2 * self.MARGIN
+        super().__init__(parent, width=n, height=n, bg=parent.cget("bg"), highlightthickness=0, bd=0)
         self.T, self.size = T, size
         self.angle = 90
         self.extent = 70
         self._job = None
         self._grow = 1
+        self._base = disc_photo(self, T, size, self.MARGIN)
 
     def start(self):
         if self._job is None:
@@ -1928,68 +2032,119 @@ class Spinner(tk.Canvas):
         self.extent += 2 * self._grow
         if self.extent >= 250 or self.extent <= 40:
             self._grow *= -1
-        n, wdt, p = self.size, 5, 5
+        n, wdt, r = self.size + 2 * self.MARGIN, 5, 26
+        c = n / 2
         self.delete("all")
         if AA_AVAILABLE:
-            import math
-            start, end = -self.angle, -self.angle + self.extent
+            self.create_image(0, 0, image=self._base, anchor="nw")
+            start, end, z = -self.angle, -self.angle + self.extent, 2 * r + 2  # 움직이는 부분만 작게 다시 그림
 
             def paint(d, s):
-                box = [p * s, p * s, (n - p) * s, (n - p) * s]
+                box = [s, s, (z - 1) * s, (z - 1) * s]
                 d.ellipse(box, outline=self.T["track"], width=int(wdt * s))
-                d.arc(box, start=start, end=end, fill=self.T["fg"], width=int(wdt * s))
-                rr, cx = (n - 2 * p) / 2 - wdt / 2, n / 2  # 호 양 끝을 둥글게
+                d.arc(box, start=start, end=end, fill=self.T["mark"], width=int(wdt * s))
+                rr = r - wdt / 2  # 호 양 끝을 둥글게
                 for a in (start, end):
-                    x, y = cx + rr * math.cos(math.radians(a)), cx + rr * math.sin(math.radians(a))
-                    d.ellipse([(x - wdt / 2) * s, (y - wdt / 2) * s, (x + wdt / 2) * s, (y + wdt / 2) * s], fill=self.T["fg"])
-            self._img = aa_photo(self, n, n, self.cget("bg"), paint)
-            self.create_image(0, 0, image=self._img, anchor="nw")
+                    x, y = z / 2 + rr * math.cos(math.radians(a)), z / 2 + rr * math.sin(math.radians(a))
+                    d.ellipse([(x - wdt / 2) * s, (y - wdt / 2) * s, (x + wdt / 2) * s, (y + wdt / 2) * s], fill=self.T["mark"])
+            self._img = aa_photo(self, z, z, self.T["soft"], paint)
+            self.create_image(c, c, image=self._img)
         else:
-            self.create_oval(p, p, n - p, n - p, outline=self.T["track"], width=wdt)
-            self.create_arc(p, p, n - p, n - p, start=self.angle, extent=-self.extent, style="arc", outline=self.T["fg"], width=wdt)
+            self.create_oval(c - r, c - r, c + r, c + r, outline=self.T["track"], width=wdt)
+            self.create_arc(c - r, c - r, c + r, c + r, start=self.angle, extent=-self.extent, style="arc", outline=self.T["mark"], width=wdt)
         self._job = self.after(16, self._tick)
 
 
 class StatusMark(tk.Canvas):
-    """끝 표시: 옅은 색 원 + 가는 체크(ok) / 느낌표(warn). 나타날 때 살짝 커지는 모션."""
+    """끝 표시: 볼록한 원 위에 체크(ok) / 느낌표(warn)가 그려지듯 나타남."""
 
-    def __init__(self, parent, T: Dict[str, str], kind: str = "ok", size: int = 76):
-        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+    MARGIN = 20
+
+    def __init__(self, parent, T: Dict[str, object], kind: str = "ok", size: int = DISC):
+        n = size + 2 * self.MARGIN
+        super().__init__(parent, width=n, height=n, bg=parent.cget("bg"), highlightthickness=0, bd=0)
         self.T, self.kind, self.size = T, kind, size
-        self.scale = 0.7
-        self._pop()
+        self._base = disc_photo(self, T, size, self.MARGIN)
+        self.scale = 0.0
+        self._draw()
+        self._job = self.after(180, self._pop)
+        self.bind("<Destroy>", lambda _e: self.after_cancel(self._job))
 
     def _pop(self):
-        self.scale = min(1.0, self.scale + 0.06)
+        self.scale = min(1.0, self.scale + 0.1)
         self._draw()
         if self.scale < 1.0:
-            self.after(16, self._pop)
+            self._job = self.after(16, self._pop)
 
     def _draw(self):
         self.delete("all")
-        n, sc = self.size, self.scale
-        tint = self.T["ok_tint"] if self.kind == "ok" else self.T["warn_tint"]
-        ink = self.T["ok"] if self.kind == "ok" else self.T["warn"]
-        c, r, k = n / 2, (n / 2) * sc, (n / 76) * sc
+        T, z = self.T, 60
+        c = (self.size + 2 * self.MARGIN) / 2
+        ink = T["mark"] if self.kind == "ok" else T["warn"]
+        if not AA_AVAILABLE:
+            self.create_oval(c - self.size / 2, c - self.size / 2, c + self.size / 2, c + self.size / 2, fill=T["soft"], outline=T["lo"])
+            self.create_text(c, c, text="✓" if self.kind == "ok" else "!", fill=ink, font=(UI_FONT, 26, "bold"))
+            return
+        self.create_image(0, 0, image=self._base, anchor="nw")
+        t = self.scale
+        if t <= 0:
+            return
+
+        def paint(d, s):
+            if self.kind == "ok":  # 짧은 획을 먼저, 이어서 긴 획
+                a, b, e = (14, 31), (25, 42), (46, 18)
+                k = min(1.0, t / 0.35)
+                points = [a, (a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k)]
+                if t > 0.35:
+                    k = (t - 0.35) / 0.65
+                    points = [a, b, (b[0] + (e[0] - b[0]) * k, b[1] + (e[1] - b[1]) * k)]
+                _stroke(d, s, points, ink, 5.4)
+            else:
+                _stroke(d, s, [(30, 13), (30, 13 + 20 * t)], ink, 5.4)
+                d.ellipse([26.6 * s, 41 * s, 33.4 * s, 47.8 * s], fill=ink)
+        self._img = aa_photo(self, z, z, T["soft"], paint)
+        self.create_image(c, c, image=self._img)
+
+
+def folder_mask(w: int, h: int, x: float, y: float, fw: float):
+    """폴더 모양(왼쪽 위 이름표가 솟은 모양). fw는 폴더 너비, 높이는 0.8배."""
+    k = fw / 100
+
+    def draw(d, s):
+        d = _OffsetDraw(d, x * s, y * s)
+        _rr(d, s, (0, 0, 42 * k, 40 * k), 9 * k, fill=255)
+        d.polygon([(px * k * s, py * k * s) for px, py in ((30, 0), (35, 0.3), (39, 2), (42, 4.6), (47, 11), (52, 14), (52, 40), (30, 40))], fill=255)
+        _rr(d, s, (0, 11 * k, 100 * k, 80 * k), 9 * k, fill=255)
+        d.polygon([(0, 9 * k * s), (20 * k * s, 9 * k * s), (20 * k * s, 40 * k * s), (0, 40 * k * s)], fill=255)
+    return shape_mask(w, h, draw)
+
+
+class FolderArt(tk.Canvas):
+    """종이 위로 솟은 큰 폴더. 남는 자리에 맞춰 크기가 바뀌고, 창이 아주 낮으면 그리지 않음."""
+
+    def __init__(self, parent, T: Dict[str, object], biggest: int = 230):
+        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=10)
+        self.T, self.biggest = T, biggest
+        self.bind("<Configure>", lambda _e: self._draw())
+
+    def _draw(self):
+        self.delete("all")
+        w, h = self.winfo_width(), self.winfo_height()
+        fw = min(self.biggest, w * 0.62, (h - 44) / 0.8)
+        if fw < 60:
+            return
+        x, y = w - PAD - 6 - fw, (h - fw * 0.8) / 2
         if AA_AVAILABLE:
-            def paint(d, s):
-                d.ellipse([(c - r) * s, (c - r) * s, (c + r) * s, (c + r) * s], fill=tint)
-                if self.kind == "ok":
-                    _stroke(d, s, [(c - 13 * k, c + 1 * k), (c - 4 * k, c + 10 * k), (c + 14 * k, c - 9 * k)], ink, 4.2 * k)
-                else:
-                    _stroke(d, s, [(c, c - 13 * k), (c, c + 3 * k)], ink, 4.2 * k)
-                    d.ellipse([(c - 2.6 * k) * s, (c + 9 * k) * s, (c + 2.6 * k) * s, (c + 14.2 * k) * s], fill=ink)
-            self._img = aa_photo(self, n, n, self.cget("bg"), paint)
+            self._img = soft_photo(self, w, h, self.cget("bg"), lambda im: raise_shape(im, self.T, folder_mask(w, h, x, y, fw)), key=("folder", int(fw)))
             self.create_image(0, 0, image=self._img, anchor="nw")
         else:
-            self.create_oval(c - r, c - r, c + r, c + r, fill=tint, outline="")
-            self.create_text(c, c, text="✓" if self.kind == "ok" else "!", fill=ink, font=(UI_FONT, 22, "bold"))
+            round_rect(self, x, y, x + fw, y + fw * 0.8, 16, fill=self.T["lo"], outline="")
 
 
 class DropArea(tk.Canvas):
-    """처음 화면: 옅은 회색 카드 + 가운데 폴더 표시 + 안내 문구. 누르면 폴더 고르기."""
+    """처음 화면: 큰 글씨 안내 + 오른쪽으로 살짝 넘어가는 볼록한 큰 폴더. 어디를 눌러도 폴더 고르기."""
 
-    def __init__(self, parent, T: Dict[str, str], command):
+    def __init__(self, parent, T: Dict[str, object], command):
         super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
         self.T, self.command = T, command
         self._hover = False
@@ -2006,39 +2161,37 @@ class DropArea(tk.Canvas):
         self.delete("all")
         T = self.T
         w, h = max(40, self.winfo_width()), max(40, self.winfo_height())
-        fill = T["soft_hover"] if self._hover else T["soft"]
-        cx, cy = w / 2, h / 2 - 30
-        if AA_AVAILABLE:
-            def paint(d, s):
-                _rr(d, s, (0, 0, w, h), 22, fill=fill)
-                d.ellipse([(cx - 34) * s, (cy - 34) * s, (cx + 34) * s, (cy + 34) * s], fill=T["bg"])
-                paint_icon(_OffsetDraw(d, (cx - 15) * s, (cy - 15) * s), s, "folder", T["fg"], 30)
-                # 폴더 안의 아래 화살표
-                _stroke(d, s, [(cx, cy - 3), (cx, cy + 5)], T["bg"], 2.2)
-                _stroke(d, s, [(cx - 4, cy + 1.5), (cx, cy + 5.5), (cx + 4, cy + 1.5)], T["bg"], 2.2)
-            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("drop", fill, w, h))
-            self.create_image(0, 0, image=self._img, anchor="nw")
-        else:
-            round_rect(self, 1, 1, w - 1, h - 1, 22, fill=fill, outline="")
-        self.create_text(cx, cy + 62, text="현장 폴더를 여기에 놓으세요", fill=T["fg"], font=(UI_FONT, 13, "bold"))
-        hint = "또는 눌러서 고르기" if DND_AVAILABLE else "눌러서 폴더 고르기"
-        self.create_text(cx, cy + 88, text=hint, fill=T["muted"], font=(UI_FONT, 9))
+        fw = min(w * 0.76, (h - 158) / 0.8, 520)
+        x, y = w - fw * 0.76, 142 - (4 if self._hover else 0)  # 마우스를 올리면 폴더가 살짝 떠오름
+        if fw >= 60:
+            if AA_AVAILABLE:
+                self._img = soft_photo(self, w, h, self.cget("bg"),
+                                       lambda im: raise_shape(im, T, folder_mask(w, h, x, y, fw), depth=1.25 if self._hover else 1.0),
+                                       key=("drop", self._hover))
+                self.create_image(0, 0, image=self._img, anchor="nw")
+            else:
+                round_rect(self, x, y, x + fw, y + fw * 0.8, 20, fill=T["lo"], outline="")
+        self.create_text(PAD + 2, 2, text="현장 폴더를\n여기에 놓으세요", fill=T["fg"], font=(UI_FONT, TITLE_SIZE, "bold"), anchor="nw")
+        hint = "눌러서 골라도 돼요" if DND_AVAILABLE else "눌러서 폴더를 고르세요"
+        self.create_text(PAD + 2, 98, text=hint, fill=T["muted"], font=(UI_FONT, 10), anchor="nw")
 
 
 class Segmented(tk.Canvas):
-    """옅은 바탕 안에서 고른 항목만 알약 모양으로 띄워 보이는 선택 버튼."""
+    """파인 홈 안에서 고른 항목만 볼록하게 솟아 보이는 선택 버튼."""
 
-    def __init__(self, parent, T: Dict[str, str], variable, options: List[Tuple[str, object]]):
+    H = 36
+
+    def __init__(self, parent, T: Dict[str, object], variable, options: List[Tuple[str, object]]):
         self.T, self.variable, self.options = T, variable, options
         self.font = tkfont.Font(family=UI_FONT, size=9)
         self.bold = tkfont.Font(family=UI_FONT, size=9, weight="bold")
-        self.widths = [self.bold.measure(label) + 24 for label, _v in options]
-        super().__init__(parent, width=sum(self.widths) + 6, height=34, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
+        self.widths = [self.bold.measure(label) + 22 for label, _v in options]
+        super().__init__(parent, width=sum(self.widths) + 8, height=self.H, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
         self.bind("<Button-1>", self._click)
         self._draw()
 
     def _click(self, event):
-        x = 3
+        x = 4
         for (label, value), width in zip(self.options, self.widths):
             if x <= event.x < x + width:
                 self.variable.set(value)
@@ -2049,19 +2202,19 @@ class Segmented(tk.Canvas):
     def _draw(self):
         self.delete("all")
         T = self.T
-        w, h = sum(self.widths) + 6, 34
+        w, h = sum(self.widths) + 8, self.H
         sel = next((i for i, (_l, v) in enumerate(self.options) if self.variable.get() == v), -1)
         if AA_AVAILABLE:
-            def paint(d, s):
-                _rr(d, s, (0, 0, w, h), 10, fill=T["track"])
+            def paint(image):
+                sink_shape(image, T, shape_mask(w, h, lambda d, s: _rr(d, s, (0, 0, w, h), 13, fill=255)), depth=0.45)
                 if sel >= 0:
-                    x = 3 + sum(self.widths[:sel])
-                    _rr(d, s, (x, 3, x + self.widths[sel], h - 3), 8, fill=T["pill"], outline=T["pill_line"], width=0.8)
-            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("seg", tuple(self.widths), sel, T["track"], T["pill"]))
+                    x = 4 + sum(self.widths[:sel])
+                    raise_shape(image, T, shape_mask(w, h, lambda d, s: _rr(d, s, (x, 4, x + self.widths[sel], h - 4), 10, fill=255)), depth=0.25)
+            self._img = soft_photo(self, w, h, self.cget("bg"), paint, key=("seg", tuple(self.widths), sel))
             self.create_image(0, 0, image=self._img, anchor="nw")
         else:
-            round_rect(self, 0, 0, w, h, 10, fill=T["track"], outline="")
-        x = 3
+            round_rect(self, 0, 0, w, h, 13, fill=T["track"], outline="")
+        x = 4
         for i, ((label, _value), width) in enumerate(zip(self.options, self.widths)):
             on = i == sel
             self.create_text(x + width / 2, h / 2, text=label, fill=T["fg"] if on else T["muted"], font=self.bold if on else self.font)
@@ -2069,14 +2222,16 @@ class Segmented(tk.Canvas):
 
 
 class RoundPanel(tk.Canvas):
-    """둥근 옅은 회색 판 위에 위젯을 담는 칸(.inner에 위젯을 넣음).
+    """위젯을 담는 둥근 판(.inner에 위젯을 넣음). raised=True면 볼록한 카드, 아니면 글을 적는 파인 칸.
     expand=True면 주어진 크기를 채우고, 아니면 안쪽 위젯 높이에 맞춤."""
 
-    def __init__(self, parent, T: Dict[str, str], fill: str = "", radius: int = 16, pad: int = 6, expand: bool = False, height: int = 0):
-        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=height or 10)
-        self.T, self.fill, self.radius, self.pad, self.expand = T, fill or T["soft"], radius, pad, expand
-        self.inner = tk.Frame(self, bg=self.fill)
-        self._win = self.create_window(pad, pad, window=self.inner, anchor="nw")
+    def __init__(self, parent, T: Dict[str, object], radius: int = 16, pad: int = 8, expand: bool = False, raised: bool = False):
+        super().__init__(parent, bg=parent.cget("bg"), highlightthickness=0, bd=0, height=60)
+        self.T, self.radius, self.expand, self.raised = T, radius, expand, raised
+        self.edge = SHADOW + 4 if raised else 0
+        self.pad = pad + self.edge
+        self.inner = tk.Frame(self, bg=T["soft"] if raised else parent.cget("bg"))
+        self._win = self.create_window(self.pad, self.pad, window=self.inner, anchor="nw")
         self.bind("<Configure>", self._layout)
         if not expand:
             self.inner.bind("<Configure>", self._fit)
@@ -2087,60 +2242,31 @@ class RoundPanel(tk.Canvas):
             self.configure(height=want)
 
     def _layout(self, _e=None):
-        w, h = self.winfo_width(), self.winfo_height()
-        if w < 10 or h < 10:
+        w, h, T, e = self.winfo_width(), self.winfo_height(), self.T, self.edge
+        if w < 2 * self.pad + 4 or h < 2 * self.pad + 4:  # 아직 자리가 안 잡힘
             return
         self.delete("bg")
         if AA_AVAILABLE:
-            self._img = aa_photo(self, w, h, self.cget("bg"), lambda d, s: _rr(d, s, (0, 0, w, h), self.radius, fill=self.fill),
-                                 key=("panel", self.fill, self.radius))
+            def paint(image):
+                mask = shape_mask(w, h, lambda d, s: _rr(d, s, (e, e, w - e, h - e), self.radius, fill=255))
+                if self.raised:
+                    raise_shape(image, T, mask, fill=(T["soft"], T["soft"]))
+                else:
+                    sink_shape(image, T, mask, depth=0.5)
+            self._img = soft_photo(self, w, h, self.cget("bg"), paint, key=("panel", self.raised, self.radius))
             self.create_image(0, 0, image=self._img, anchor="nw", tags="bg")
         else:
-            round_rect(self, 0, 0, w, h, self.radius, fill=self.fill, outline="", tags="bg")
+            round_rect(self, e, e, w - e, h - e, self.radius, fill=T["soft"], outline=T["lo"], tags="bg")
         self.tag_lower("bg")
         self.itemconfigure(self._win, width=w - 2 * self.pad)
         if self.expand:
             self.itemconfigure(self._win, height=h - 2 * self.pad)
 
 
-class TextPill(tk.Canvas):
-    """누를 수 있는 작은 알약 글자 버튼(예: '20개 폴더 · 원본은 그대로 ›')."""
-
-    def __init__(self, parent, T: Dict[str, str], text: str, command):
-        self.T, self.text, self.command = T, text, command
-        self.font = tkfont.Font(family=UI_FONT, size=9)
-        self.w = self.font.measure(text) + 44
-        super().__init__(parent, width=self.w, height=32, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
-        self._hover = False
-        self.bind("<Enter>", lambda _e: self._set(True))
-        self.bind("<Leave>", lambda _e: self._set(False))
-        self.bind("<Button-1>", lambda _e: self.command())
-        self._draw()
-
-    def _set(self, flag):
-        self._hover = flag
-        self._draw()
-
-    def _draw(self):
-        self.delete("all")
-        T, w, h = self.T, self.w, 32
-        fill = T["soft_hover"] if self._hover else T["soft"]
-        ink = T["fg"] if self._hover else T["muted"]
-        if AA_AVAILABLE:
-            def paint(d, s):
-                _rr(d, s, (0, 0, w, h), 16, fill=fill)
-                paint_icon(_OffsetDraw(d, (w - 26) * s, 8 * s), s, "chevron", ink, 16)
-            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("pill", self.text, fill, ink))
-            self.create_image(0, 0, image=self._img, anchor="nw")
-        else:
-            round_rect(self, 0, 0, w, h, 16, fill=fill, outline="")
-        self.create_text(16, h / 2, text=self.text, fill=ink, font=self.font, anchor="w")
-
-
 class RowCard(tk.Canvas):
-    """되돌리기 목록 한 줄: 둥근 카드 + 제목 + 작은 설명 + 오른쪽 화살표."""
+    """되돌리기 목록 한 줄: 볼록한 카드 + 제목 + 작은 설명 + 오른쪽 화살표."""
 
-    def __init__(self, parent, T: Dict[str, str], title: str, sub: str, command, height: int = 64):
+    def __init__(self, parent, T: Dict[str, object], title: str, sub: str, command, height: int = 68):
         super().__init__(parent, height=height, bg=parent.cget("bg"), highlightthickness=0, bd=0, cursor="hand2")
         self.T, self.title, self.sub, self.command = T, title, sub, command
         self._hover = False
@@ -2155,19 +2281,20 @@ class RowCard(tk.Canvas):
 
     def _draw(self):
         self.delete("all")
-        T = self.T
-        w, h = max(40, self.winfo_width()), max(20, self.winfo_height())
-        fill = T["soft_hover"] if self._hover else T["soft"]
+        T, mx, my = self.T, SHADOW, 7
+        w, h = max(60, self.winfo_width()), max(30, self.winfo_height())
+        ink = T["fg"] if self._hover else T["muted"]
         if AA_AVAILABLE:
-            def paint(d, s):
-                _rr(d, s, (0, 0, w, h), RADIUS, fill=fill)
-                paint_icon(_OffsetDraw(d, (w - 34) * s, (h / 2 - 9) * s), s, "chevron", T["muted"], 18)
-            self._img = aa_photo(self, w, h, self.cget("bg"), paint, key=("row", fill, w, h))
+            def paint(image):
+                raise_shape(image, T, shape_mask(w, h, lambda d, s: _rr(d, s, (mx, my, w - mx, h - my), RADIUS, fill=255)), depth=0.5)
+                image.paste(_rgb(ink), mask=shape_mask(w, h, lambda d, s: paint_icon(
+                    _OffsetDraw(d, (w - mx - 32) * s, (h / 2 - 9) * s), s, "chevron", 255, 18)))
+            self._img = soft_photo(self, w, h, self.cget("bg"), paint, key=("row", ink))
             self.create_image(0, 0, image=self._img, anchor="nw")
         else:
-            round_rect(self, 0, 0, w, h, RADIUS, fill=fill, outline="")
-        self.create_text(18, h / 2 - 10, text=self.title, fill=T["fg"], font=(UI_FONT, 10, "bold"), anchor="w", width=w - 70)
-        self.create_text(18, h / 2 + 11, text=self.sub, fill=T["muted"], font=(UI_FONT, 9), anchor="w")
+            round_rect(self, mx, my, w - mx, h - my, RADIUS, fill=T["soft"], outline=T["lo"])
+        self.create_text(mx + 18, h / 2 - 10, text=short_text(self, self.title, 10, True, w - 2 * mx - 60), fill=T["fg"], font=(UI_FONT, 10, "bold"), anchor="w")
+        self.create_text(mx + 18, h / 2 + 10, text=self.sub, fill=T["muted"], font=(UI_FONT, 9), anchor="w")
 
 
 def set_dark_titlebar(root: tk.Misc, dark: bool) -> None:
@@ -3092,14 +3219,16 @@ def needs_first_guide() -> bool:
 class GreetingIcon(tk.Canvas):
     """해·구름·비·눈·달 그림."""
 
-    def __init__(self, parent, T: Dict[str, str], kind: str, size: int = 84):
-        super().__init__(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
+    def __init__(self, parent, T: Dict[str, object], kind: str, size: int = 84):
+        margin = 18
+        full = size + 2 * margin
+        super().__init__(parent, width=full, height=full, bg=parent.cget("bg"), highlightthickness=0, bd=0)
         dark = _rgb(T["bg"])[0] < 128
-        tint = {"sun": ("#FFF3D6", "#352A10"), "moon": ("#ECEAFB", "#25223D")}.get(kind, ("#E6F0FC", "#17263B"))[1 if dark else 0]
+        tint = T["soft"]
         sun, cloud, water, moon = "#FFB51F", "#A9C6EA" if not dark else "#7F9FC8", "#3D8BFF", "#7C6FE0" if not dark else "#A99FF5"
         if not AA_AVAILABLE:
-            self.create_oval(0, 0, size, size, fill=tint, outline="")
-            self.create_text(size / 2, size / 2, text={"sun": "☀", "moon": "☾", "rain": "☂", "snow": "❄"}.get(kind, "☁"),
+            self.create_oval(margin, margin, full - margin, full - margin, fill=tint, outline=T["lo"])
+            self.create_text(full / 2, full / 2, text={"sun": "☀", "moon": "☾", "rain": "☂", "snow": "❄"}.get(kind, "☁"),
                              fill=moon if kind == "moon" else sun if kind == "sun" else water, font=(UI_FONT, 26))
             return
 
@@ -3136,8 +3265,13 @@ class GreetingIcon(tk.Canvas):
                 elif kind == "snow":
                     for x, y in ((31, 57), (42, 62), (53, 57)):
                         dot(x, y, 2.8, water)
-        self._img = aa_photo(self, size, size, self.cget("bg"), paint, key=("greeting", kind, tint))
-        self.create_image(0, 0, image=self._img, anchor="nw")
+        # 그림은 원 안에 들어가는 가운데 네모만 잘라 얹음
+        box = int(size * 0.66)
+        off = (size - box) / 2
+        self._base = disc_photo(self, T, size, margin)
+        self._img = aa_photo(self, box, box, tint, lambda d, s: paint(_OffsetDraw(d, -off * s), s), key=("greeting", kind))
+        self.create_image(0, 0, image=self._base, anchor="nw")
+        self.create_image(full / 2, full / 2, image=self._img)
 
 
 # ------------------------------------------------------------------ 사용방법 창 (v4.10)
@@ -3211,7 +3345,7 @@ class PhotoVideoClassifierApp:
 
     # ---------------------------------------------------------------- 공통
     @property
-    def T(self) -> Dict[str, str]:
+    def T(self) -> Dict[str, object]:
         return THEMES.get(self.theme_var.get(), THEMES["white"])
 
     def _label(self, parent, text, size=10, bold=False, color=None, **kw):
@@ -3227,21 +3361,29 @@ class PhotoVideoClassifierApp:
         return link
 
     def _links_row(self, parent, items):
-        """'되돌리기 · 개선 요청'처럼 점으로 나눈 글자 버튼 줄."""
+        """'되돌리기  개선 요청'처럼 여백으로 나눈 글자 버튼 줄."""
         row = tk.Frame(parent, bg=parent.cget("bg"))
         made = []
         for i, (text, command) in enumerate(items):
-            if i:
-                self._label(row, "·", 9, color=self.T["faint"]).pack(side="left", padx=6)
             link = self._link(row, text, command)
-            link.pack(side="left")
+            link.pack(side="left", padx=(20 if i else 0, 0))
             made.append(link)
         return row, made
 
+    def _title(self, parent, text):
+        """화면마다 하나뿐인 큰 글씨. 긴 현장 이름은 두 줄에 들어가게 글씨를 줄임."""
+        for size in (TITLE_SIZE, 18, 15, 13):
+            font = tkfont.Font(root=self.root, family=UI_FONT, size=size, weight="bold")
+            if font.measure(text) <= 1.75 * (400 - 2 * PAD):
+                break
+        label = self._label(parent, text, size, True, wraplength=400 - 2 * PAD, justify="left", anchor="w")
+        label.pack(anchor="w", padx=PAD)
+        return label
+
     def summary_text(self) -> str:
         count = self.folder_count_var.get().strip() or "?"
-        keep = "원본은 그대로" if self.mode_var.get() == "copy" else "원본을 옮김"
-        return f"{count}개 폴더 · {keep}"
+        keep = "원본은 그대로예요" if self.mode_var.get() == "copy" else "원본을 옮겨요"
+        return f"{count}개 폴더로 나눠요. {keep}"
 
     def render(self) -> None:
         """현재 화면(view)을 처음부터 다시 그립니다. 화면이 단순해서 매번 새로 그려도 가볍습니다."""
@@ -3258,18 +3400,18 @@ class PhotoVideoClassifierApp:
             self._titlebar_dark = dark
             set_dark_titlebar(self.root, dark)
             self.root.after(150, lambda d=dark: set_dark_titlebar(self.root, d))
-        top = tk.Frame(self.root, bg=T["bg"], height=56)
-        top.pack(fill="x", padx=(PAD, PAD - 8))
+        top = tk.Frame(self.root, bg=T["bg"], height=76)
+        top.pack(fill="x", padx=(PAD, PAD - IconButton.MARGIN))
         top.pack_propagate(False)
         titles = {"settings": "설정", "history": "되돌리기", "feedback": "개선 요청"}
         if self.view in titles:
-            self._label(top, titles[self.view], 13, True).pack(side="left")
+            self._label(top, titles[self.view], 14, True).pack(side="left")
             close = (lambda: self.close_settings(save=False)) if self.view == "settings" else (lambda: self.show("empty"))
             IconButton(top, T, "close", close).pack(side="right")
         elif self.view != "working":
             IconButton(top, T, "settings", self.open_settings).pack(side="right")
         self.body = tk.Frame(self.root, bg=T["bg"])
-        self.body.pack(fill="both", expand=True, padx=PAD, pady=(0, PAD))
+        self.body.pack(fill="both", expand=True)  # 폴더 그림이 창 끝까지 닿도록 좌우 여백은 화면마다 둠
         getattr(self, f"_view_{self.view}")(self.body)
 
     def show(self, view: str) -> None:
@@ -3277,20 +3419,15 @@ class PhotoVideoClassifierApp:
         self.view = view
         self.render()
 
-    def _center(self, body, rely=0.42):
-        box = tk.Frame(body, bg=self.T["bg"])
-        box.place(relx=0.5, rely=rely, anchor="center", relwidth=1.0)
-        return box
-
     # ---------------------------------------------------------------- 화면들
     def _view_empty(self, body):
         foot = tk.Frame(body, bg=self.T["bg"])
-        foot.pack(side="bottom", fill="x", pady=(14, 0))
+        foot.pack(side="bottom", fill="x", padx=PAD, pady=(6, 22))
         items = [("되돌리기", self.open_history), ("개선 요청", self.open_feedback), ("사용방법", self.open_guide)]
         if is_admin() and ADMIN_SHEET_URL:
             items.append(("요청 모아보기", self.open_admin_sheet))
         row, links = self._links_row(foot, items)
-        row.pack()
+        row.pack(anchor="w")
         self.undo_link, self.feedback_link, self.guide_link = links[:3]
         if len(links) > 3:
             self.admin_link = links[3]
@@ -3307,21 +3444,21 @@ class PhotoVideoClassifierApp:
 
     def _view_feedback(self, body):
         T = self.T
-        BigButton(body, "보내기", self.submit_feedback, T).pack(side="bottom", fill="x")
-        self._label(body, "고객 주소·전화번호 같은 개인정보는 적지 말아 주세요.", 8, color=T["faint"]).pack(side="bottom", anchor="w", pady=(0, 14))
+        BigButton(body, "보내기", self.submit_feedback, T).pack(side="bottom", fill="x", padx=PAD - SHADOW, pady=(0, 14))
+        self._label(body, "고객 주소·전화번호 같은 개인정보는 적지 말아 주세요.", 8, color=T["muted"]).pack(side="bottom", anchor="w", padx=PAD, pady=(0, 4))
         name_row = tk.Frame(body, bg=T["bg"])
-        name_row.pack(side="bottom", fill="x", pady=(12, 10))
+        name_row.pack(side="bottom", fill="x", padx=PAD, pady=(12, 10))
         self._label(name_row, "이름 (선택)", 9, color=T["muted"]).pack(side="left")
         self.feedback_name_var = tk.StringVar(value=str(feedback_profile().get("name", "")))
-        name_box = RoundPanel(name_row, T, radius=10, pad=4)
-        name_box.configure(width=150)
+        name_box = RoundPanel(name_row, T, radius=12, pad=7)
+        name_box.configure(width=170)
         name_box.pack(side="right")
-        tk.Entry(name_box.inner, textvariable=self.feedback_name_var, width=14, font=(UI_FONT, 10), bg=T["soft"], fg=T["fg"],
-                 insertbackground=T["fg"], relief="flat", highlightthickness=0).pack(fill="x", padx=8, ipady=4)
-        self._label(body, "고쳤으면 하는 점, 있었으면 하는 기능을 적어 주세요.", 9, color=T["muted"]).pack(anchor="w", pady=(0, 12))
-        area = RoundPanel(body, T, radius=RADIUS, pad=10, expand=True)
-        area.pack(fill="both", expand=True)
-        self.feedback_text = tk.Text(area.inner, wrap="word", font=(UI_FONT, 10), bg=T["soft"], fg=T["fg"], height=4,
+        tk.Entry(name_box.inner, textvariable=self.feedback_name_var, width=14, font=(UI_FONT, 10), bg=T["bg"], fg=T["fg"],
+                 insertbackground=T["fg"], relief="flat", highlightthickness=0).pack(fill="x", padx=6, ipady=2)
+        self._label(body, "고쳤으면 하는 점, 있었으면 하는 기능을 적어 주세요.", 9, color=T["muted"]).pack(anchor="w", padx=PAD, pady=(0, 12))
+        area = RoundPanel(body, T, radius=RADIUS, pad=12, expand=True)
+        area.pack(fill="both", expand=True, padx=PAD)
+        self.feedback_text = tk.Text(area.inner, wrap="word", font=(UI_FONT, 10), bg=T["bg"], fg=T["fg"], height=4,
                                      insertbackground=T["fg"], relief="flat", highlightthickness=0, padx=6, pady=4, spacing2=3)
         self.feedback_text.pack(fill="both", expand=True)
         self.feedback_text.focus_set()
@@ -3363,15 +3500,14 @@ class PhotoVideoClassifierApp:
         entries = undoable_history()[:HISTORY_SHOW]
         self.history_rows = entries
         foot = tk.Frame(body, bg=T["bg"])
-        foot.pack(side="bottom", fill="x", pady=(14, 0))
-        self._link(foot, "기록 파일 직접 고르기", self.choose_manifest_file).pack()
+        foot.pack(side="bottom", fill="x", padx=PAD, pady=(6, 22))
+        self._link(foot, "기록 파일 직접 고르기", self.choose_manifest_file).pack(anchor="w")
         if not entries:
-            box = self._center(body)
-            self._label(box, "되돌릴 작업이 없어요", 13, True).pack()
-            self._label(box, "예전 작업은 아래 '기록 파일 직접 고르기'로\n현장 폴더 안의 classification_manifest 파일을 고르세요",
-                        9, color=T["muted"], justify="center").pack(pady=(8, 0))
+            self._title(body, "되돌릴 작업이 없어요")
+            self._label(body, "예전 작업은 아래 '기록 파일 직접 고르기'로\n현장 폴더 안의 classification_manifest 파일을 고르세요",
+                        9, color=T["muted"], justify="left").pack(anchor="w", padx=PAD, pady=(10, 0))
             return
-        self._label(body, "원래대로 돌릴 작업을 누르세요", 9, color=T["muted"]).pack(anchor="w", pady=(0, 12))
+        self._label(body, "원래대로 돌릴 작업을 누르세요", 9, color=T["muted"]).pack(anchor="w", padx=PAD, pady=(0, 6))
         for entry in entries:
             self._history_row(body, entry)
 
@@ -3390,7 +3526,7 @@ class PhotoVideoClassifierApp:
             pass
         sub = when + (f" · 사진 {entry.get('photo_count')}장" if entry.get("photo_count") else "")
         RowCard(parent, self.T, name, sub,
-                lambda m=str(entry.get("manifest")), f=folders, n=name: self._ask_restore(m, f, n)).pack(fill="x", pady=(0, 8))
+                lambda m=str(entry.get("manifest")), f=folders, n=name: self._ask_restore(m, f, n)).pack(fill="x", padx=PAD - SHADOW)
 
     def choose_manifest_file(self) -> None:
         path = filedialog.askopenfilename(title="되돌릴 작업의 기록 파일 고르기",
@@ -3398,97 +3534,78 @@ class PhotoVideoClassifierApp:
         if path:
             self._ask_restore(path, [os.path.dirname(path)], os.path.basename(os.path.dirname(path)))
 
-    def _folder_badge(self, parent, size=76):
-        T = self.T
-        c = tk.Canvas(parent, width=size, height=size, bg=parent.cget("bg"), highlightthickness=0, bd=0)
-        if AA_AVAILABLE:
-            g = 32
-
-            def paint(d, s):
-                d.ellipse([0, 0, size * s - 1, size * s - 1], fill=T["soft"])
-                paint_icon(_OffsetDraw(d, (size - g) / 2 * s), s, "folder", T["fg"], g)
-            c._img = aa_photo(c, size, size, parent.cget("bg"), paint, key=("badge", T["soft"], T["fg"]))
-            c.create_image(0, 0, image=c._img, anchor="nw")
-        else:
-            c.create_oval(0, 0, size, size, fill=T["soft"], outline="")
-        return c
-
     def _view_ready(self, body):
         T = self.T
-        bottom = tk.Frame(body, bg=T["bg"])
-        bottom.pack(side="bottom", fill="x")
-        TextPill(bottom, T, self.summary_text(), self.open_settings).pack(pady=(0, 16))
-        self.start_button = BigButton(bottom, "나누기", self.run_classification, T, height=BTN_H + 4, size=13)
-        self.start_button.pack(fill="x")
-        box = self._center(body, 0.45)
-        self._folder_badge(box).pack()
-        first = os.path.basename(self.selected_folders[0]) if self.selected_folders else ""
-        self._label(box, first, 13, True, wraplength=330, justify="center").pack(pady=(18, 4))
+        self.start_button = BigButton(body, "나누기", self.run_classification, T, height=BTN_H + 2, size=13)
+        self.start_button.pack(side="bottom", fill="x", padx=PAD - SHADOW, pady=(0, 14))
+        self._title(body, os.path.basename(self.selected_folders[0]) if self.selected_folders else "")
         if len(self.selected_folders) > 1:
-            self._label(box, f"외 {len(self.selected_folders) - 1}곳 함께", 9, color=T["muted"]).pack()
-        self._link(box, "다른 폴더로 바꾸기", self.clear_folders).pack(pady=(6, 0))
+            self._label(body, f"외 {len(self.selected_folders) - 1}곳 함께", 10, color=T["muted"]).pack(anchor="w", padx=PAD, pady=(4, 0))
+        self._link(body, self.summary_text(), self.open_settings, 10).pack(anchor="w", padx=PAD, pady=(8, 0))
+        self._link(body, "다른 폴더로 바꾸기", self.clear_folders, 10).pack(anchor="w", padx=PAD, pady=(2, 0))
+        FolderArt(body, T).pack(fill="both", expand=True)
 
     def _view_working(self, body):
-        box = self._center(body, 0.45)
-        self.spinner = Spinner(box, self.T)
-        self.spinner.pack()
-        self.spinner.start()
-        self._label(box, "보내는 중" if getattr(self, "_feedback_sending", False) else "정리하는 중", 14, True).pack(pady=(22, 4))
+        self._title(body, "보내는 중" if getattr(self, "_feedback_sending", False) else "정리하는 중")
         first = os.path.basename(self.selected_folders[0]) if self.selected_folders else ""
-        self._label(box, first, 9, color=self.T["muted"], wraplength=320, justify="center").pack()
+        self._label(body, first, 10, color=self.T["muted"], wraplength=340, justify="left").pack(anchor="w", padx=PAD, pady=(8, 0))
+        self.spinner = Spinner(body, self.T)
+        self.spinner.place(relx=0.5, rely=0.5, anchor="center")
+        self.spinner.start()
 
     def _view_done(self, body):
         info, T = self.done_info, self.T
         bottom = tk.Frame(body, bg=T["bg"])
-        bottom.pack(side="bottom", fill="x")
+        bottom.pack(side="bottom", fill="x", pady=(0, 22 if info.get("links") else 14))
         if info.get("button"):
-            BigButton(bottom, str(info["button"]), info.get("button_command"), T).pack(fill="x")
+            BigButton(bottom, str(info["button"]), info.get("button_command"), T, reveal_ms=420).pack(fill="x", padx=PAD - SHADOW)
         if info.get("links"):
             row, _links = self._links_row(bottom, list(info.get("links", [])))
-            row.pack(pady=(14, 0))
-        box = self._center(body, 0.42)
-        StatusMark(box, T, "ok" if info.get("ok", True) else "warn").pack()
-        self._label(box, str(info.get("title", "끝났어요")), 16, True).pack(pady=(20, 4))
+            row.pack(anchor="w", padx=PAD, pady=(4, 0))
+        self._title(body, str(info.get("title", "끝났어요")))
         if info.get("message"):
-            self._label(box, str(info["message"]), 9, color=T["muted"], wraplength=330, justify="center").pack()
+            self._label(body, str(info["message"]), 10, color=T["muted"], wraplength=340, justify="left").pack(anchor="w", padx=PAD, pady=(8, 0))
+        rest = tk.Frame(body, bg=T["bg"])
+        rest.pack(fill="both", expand=True)
+        StatusMark(rest, T, "ok" if info.get("ok", True) else "warn").place(relx=0.5, rely=0.5, anchor="center")
 
     def _view_settings(self, body):
         T = self.T
-        self._label(body, f"버전 {APP_VERSION}", 8, color=T["faint"]).pack(side="bottom", pady=(10, 0))
-        BigButton(body, "완료", lambda: self.close_settings(save=True), T).pack(side="bottom", fill="x")
-        panel = RoundPanel(body, T, radius=16, pad=4)
-        panel.pack(fill="x", pady=(4, 0))
-        inner = panel.inner
-
-        def row(text, first=False):
-            if not first:
-                tk.Frame(inner, bg=T["line"], height=1).pack(fill="x", padx=12)
-            r = tk.Frame(inner, bg=T["soft"], height=54)
-            r.pack(fill="x")
-            r.pack_propagate(False)
-            self._label(r, text, 10).pack(side="left", padx=(14, 0))
-            right = tk.Frame(r, bg=T["soft"])
-            right.pack(side="right", padx=(0, 10))
-            return right
-
-        right = row("폴더 수", first=True)
-        IconButton(right, T, "plus", lambda: self._step_count(1), size=30, glyph=18, hover_fill=T["soft_hover"]).pack(side="right")
-        entry = tk.Entry(right, textvariable=self.folder_count_var, width=3, justify="center", font=(UI_FONT, 12, "bold"),
+        self._label(body, f"버전 {APP_VERSION}", 8, color=T["faint"]).pack(side="bottom", anchor="w", padx=PAD, pady=(0, 14))
+        BigButton(body, "완료", lambda: self.close_settings(save=True), T).pack(side="bottom", fill="x", padx=PAD - SHADOW)
+        # 가장 자주 바꾸는 폴더 수만 볼록한 카드에 크게
+        card = RoundPanel(body, T, radius=24, pad=6, raised=True)
+        card.pack(fill="x", padx=PAD - card.edge)
+        words = tk.Frame(card.inner, bg=T["soft"])
+        words.pack(side="left", padx=(14, 0))
+        self._label(words, "폴더 수", 9, color=T["muted"]).pack(anchor="w")
+        entry = tk.Entry(words, textvariable=self.folder_count_var, width=3, font=(UI_FONT, 28, "bold"),
                          bg=T["soft"], fg=T["fg"], insertbackground=T["fg"], relief="flat", highlightthickness=0)
-        entry.pack(side="right", padx=2)
-        IconButton(right, T, "minus", lambda: self._step_count(-1), size=30, glyph=18, hover_fill=T["soft_hover"]).pack(side="right")
+        entry.pack(anchor="w")
         self.count_entry = entry
+        IconButton(card.inner, T, "plus", lambda: self._step_count(1)).pack(side="right", padx=(0, 2))
+        IconButton(card.inner, T, "minus", lambda: self._step_count(-1)).pack(side="right")
+
+        def row(text):
+            r = tk.Frame(body, bg=T["bg"], height=45)
+            r.pack(fill="x", padx=PAD)
+            r.pack_propagate(False)
+            self._label(r, text, 10, color=T["muted"]).pack(side="left")
+            return r
+
         Segmented(row("원본"), T, self.mode_var, [("그대로 두기", "copy"), ("옮기기", "move")]).pack(side="right")
         Segmented(row("영상"), T, self.video_var, [("폴더마다 전·후 1개", False), ("한 폴더에 모으기", True)]).pack(side="right")
-        prefix = tk.Entry(row("폴더 이름"), textvariable=self.photo_prefix_var, width=8, justify="right", font=(UI_FONT, 10),
-                          bg=T["soft"], fg=T["fg"], insertbackground=T["fg"], relief="flat", highlightthickness=0)
-        prefix.pack(side="right", padx=(0, 6))
+        name_box = RoundPanel(row("폴더 이름"), T, radius=12, pad=7)
+        name_box.configure(width=130)
+        name_box.pack(side="right")
+        tk.Entry(name_box.inner, textvariable=self.photo_prefix_var, width=8, justify="right", font=(UI_FONT, 10),
+                 bg=T["bg"], fg=T["fg"], insertbackground=T["fg"], relief="flat", highlightthickness=0).pack(fill="x", padx=6)
         Segmented(row("화면 색"), T, self.theme_var, [("화이트", "white"), ("블랙", "black")]).pack(side="right")
         self.shortcut_link = None
         if launcher_exe():
             labels = {"": "바탕화면에 만들기", "working": "만드는 중…", "made": "만들었어요 ✓", "failed": "만들지 못했어요"}
             self.shortcut_link = self._link(row("바로가기"), labels.get(self._shortcut_status, labels[""]), self.create_shortcut_now, 10)
-            self.shortcut_link.pack(side="right", padx=(0, 6))
+            self.shortcut_link.pack(side="right")
 
     def create_shortcut_now(self) -> None:
         """설정의 [바탕화면에 만들기]."""
@@ -3635,11 +3752,11 @@ class PhotoVideoClassifierApp:
         self.greeting_window = top
         tk.Frame(body, bg=T["bg"], width=300, height=1).pack()  # 문구 길이와 상관없이 같은 너비
         GreetingIcon(body, T, greeting["icon"]).pack()
-        self._label(body, balance_lines(self.root, greeting["title"], 13, True, 300), 13, True, wraplength=300, justify="center").pack(pady=(18, 6))
+        self._label(body, balance_lines(self.root, greeting["title"], 13, True, 300), 13, True, wraplength=300, justify="center").pack(pady=(4, 6))
         self._label(body, balance_lines(self.root, greeting["body"], 10, False, 290), 10, color=T["muted"], wraplength=290, justify="center").pack()
         line = f"{self.weather_region} · {weather['text']} {round(float(weather['temp']))}°  ▾" if weather else f"날씨 지역: {self.weather_region}  ▾"
         self.greeting_region = self._link(body, line, self._choose_region, 8)
-        self.greeting_region.pack(pady=(16, 14))
+        self.greeting_region.pack(pady=(14, 4))
         self._show_popup(top, body, self.close_greeting)
 
     def _new_popup(self, title: str):
@@ -3650,12 +3767,12 @@ class PhotoVideoClassifierApp:
         top.resizable(False, False)
         top.transient(self.root)
         body = tk.Frame(top, bg=self.T["bg"])
-        body.pack(padx=PAD, pady=(28, 22))
+        body.pack(padx=PAD - SHADOW, pady=(18, 12))
         return top, body
 
     def _show_popup(self, top, body, close) -> None:
         button = BigButton(body, "닫기", close, self.T)
-        button.configure(width=300)
+        button.configure(width=300 + 2 * SHADOW)
         button.pack(fill="x")
         for key in ("<Return>", "<Escape>"):
             top.bind(key, lambda _e: close())
@@ -3680,7 +3797,7 @@ class PhotoVideoClassifierApp:
         self.guide_page = tk.StringVar(master=top, value="사용방법")
         Segmented(body, T, self.guide_page, [(name, name) for name in GUIDE_PAGES]).pack()
         stack = tk.Frame(body, bg=T["bg"])  # 두 쪽을 겹쳐 두어 바꿔도 창 크기가 그대로
-        stack.pack(fill="x", pady=(20, 18))
+        stack.pack(fill="x", padx=SHADOW, pady=(16, 6))
         pages = {}
         for name, steps in GUIDE_PAGES.items():
             page = pages[name] = tk.Frame(stack, bg=T["bg"])

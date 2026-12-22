@@ -1,10 +1,10 @@
 {
-  "version": "4.11",
+  "version": "5.0",
   "file": "classifier.py",
-  "sha256": "fb633e25d20c7a4a5787c8691740979042839993a4240fd9c130f9248d0b9400",
-  "size": 234130,
+  "sha256": "200337943d5d86219a99366c47f7c567144898c4e5148ab3393025208955782f",
+  "size": 241643,
   "min_launcher": 1,
-  "source": "photo_video_classifier_v4_11_first_guide.py",
-  "released_at": "2026-12-23 02:05",
-  "notes": "설치하고 처음 켤 때 사용방법을 자동으로 보여 줌"
+  "source": "photo_video_classifier_v5_0_soft.py",
+  "released_at": "2026-12-23 03:04",
+  "notes": "종이색 입체 디자인으로 화면을 새로 꾸밈"
 }

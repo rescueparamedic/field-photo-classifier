@@ -153,7 +153,7 @@ class UpdaterTests(unittest.TestCase):
         with open(os.path.join(out, "classifier.py"), "rb") as fh:
             self.assertEqual(hashlib.sha256(fh.read()).hexdigest(), meta["sha256"])
         major, minor = make_release.PATTERN.match(meta["source"]).groups()[:2]
-        self.assertEqual(up.version_tuple(meta["version"]), (int(major), int(minor)), "파일 이름 버전과 APP_VERSION이 같아야 함")
+        self.assertEqual(up.version_tuple(meta["version"]), up.version_tuple(f"{major}.{minor}"), "파일 이름 버전과 APP_VERSION이 같아야 함")
 
     def test_version_compare(self):
         self.assertGreater(up.version_tuple("4.10"), up.version_tuple("4.9"))
